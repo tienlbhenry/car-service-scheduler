@@ -1,0 +1,629 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Executive Design Brief — The Unified Service Scheduler</title>
+  <style>
+    :root {
+      --bg-canvas: #f8fafc;
+      --bg-surface: #ffffff;
+      --bg-subtle: #f1f5f9;
+      --ink-primary: #0f172a;
+      --ink-secondary: #334155;
+      --ink-muted: #475569;
+      --border: #e2e8f0;
+      --border-strong: #cbd5e1;
+      --teal: #0f766e;
+      --teal-bg: #f0fdfa;
+      --teal-border: #99f6e4;
+      --cobalt: #0369a1;
+      --cobalt-bg: #f0f9ff;
+      --cobalt-border: #bae6fd;
+      --amber: #b45309;
+      --amber-bg: #fffbeb;
+      --font-sans: ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+      --font-mono: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, "Liberation Mono", "Courier New", monospace;
+    }
+
+    *, *::before, *::after {
+      box-sizing: border-box;
+    }
+
+    body {
+      margin: 0;
+      padding: 28px 18px 48px;
+      background: var(--bg-canvas);
+      color: var(--ink-primary);
+      font-family: var(--font-sans);
+      font-size: 14.5px;
+      line-height: 1.56;
+      -webkit-font-smoothing: antialiased;
+    }
+
+    code {
+      font-family: var(--font-mono);
+      background: var(--bg-subtle);
+      color: var(--ink-primary);
+      padding: 0.12em 0.38em;
+      border-radius: 4px;
+      font-size: 0.86em;
+      border: 1px solid var(--border);
+    }
+
+    .brief-sheet {
+      max-width: 860px;
+      margin: 0 auto;
+      background: var(--bg-surface);
+      border: 1px solid var(--border);
+      border-radius: 14px;
+      box-shadow: 0 6px 24px rgba(15, 23, 42, 0.06);
+      padding: 32px 36px 36px;
+    }
+
+    @media (max-width: 640px) {
+      body { padding: 14px 10px 30px; }
+      .brief-sheet { padding: 20px 18px 26px; }
+    }
+
+    /* Hero */
+    .hero {
+      border-bottom: 2px solid var(--border);
+      padding-bottom: 20px;
+      margin-bottom: 24px;
+    }
+
+    .hero-top {
+      display: flex;
+      justify-content: space-between;
+      align-items: flex-start;
+      gap: 14px;
+      flex-wrap: wrap;
+    }
+
+    .eyebrow {
+      margin: 0 0 5px;
+      font-size: 11.5px;
+      font-weight: 700;
+      letter-spacing: 0.08em;
+      text-transform: uppercase;
+      color: var(--teal);
+    }
+
+    h1 {
+      margin: 0;
+      font-size: 26px;
+      line-height: 1.2;
+      font-weight: 800;
+      letter-spacing: -0.02em;
+      color: var(--ink-primary);
+    }
+
+    .pitch {
+      margin: 10px 0 0;
+      font-size: 15px;
+      color: var(--ink-secondary);
+      max-width: 680px;
+    }
+
+    .print-btn {
+      appearance: none;
+      border: 1px solid var(--teal);
+      background: var(--teal);
+      color: #ffffff;
+      font-family: var(--font-sans);
+      font-size: 13px;
+      font-weight: 600;
+      padding: 8px 14px;
+      border-radius: 8px;
+      cursor: pointer;
+      white-space: nowrap;
+    }
+
+    .print-btn:hover { background: #0d665f; }
+
+    .badge-row {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 8px;
+      margin-top: 14px;
+    }
+
+    .badge {
+      display: inline-flex;
+      align-items: center;
+      padding: 4px 10px;
+      border-radius: 999px;
+      font-size: 12px;
+      font-weight: 600;
+      border: 1px solid var(--border-strong);
+      background: var(--bg-subtle);
+      color: var(--ink-secondary);
+    }
+
+    .badge-teal {
+      background: var(--teal-bg);
+      color: var(--teal);
+      border-color: var(--teal-border);
+    }
+
+    .badge-cobalt {
+      background: var(--cobalt-bg);
+      color: var(--cobalt);
+      border-color: var(--cobalt-border);
+    }
+
+    .companion-note {
+      margin-top: 14px;
+      padding: 9px 13px;
+      background: var(--cobalt-bg);
+      border: 1px solid var(--cobalt-border);
+      border-left: 4px solid var(--cobalt);
+      border-radius: 7px;
+      font-size: 13px;
+      color: var(--ink-secondary);
+    }
+
+    /* Sections */
+    section {
+      margin-top: 26px;
+    }
+
+    h2 {
+      margin: 0 0 12px;
+      font-size: 17px;
+      font-weight: 750;
+      color: var(--ink-primary);
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      padding-bottom: 6px;
+      border-bottom: 1px solid var(--border);
+    }
+
+    .sec-num {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      width: 22px;
+      height: 22px;
+      border-radius: 6px;
+      background: var(--teal);
+      color: #ffffff;
+      font-size: 12px;
+      font-weight: 700;
+      flex-shrink: 0;
+    }
+
+    h3 {
+      margin: 0 0 5px;
+      font-size: 14px;
+      font-weight: 700;
+      color: var(--ink-primary);
+    }
+
+    p {
+      margin: 0;
+      color: var(--ink-secondary);
+    }
+
+    /* Grids */
+    .grid-3 {
+      display: grid;
+      grid-template-columns: repeat(3, minmax(0, 1fr));
+      gap: 12px;
+    }
+
+    .grid-2 {
+      display: grid;
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+      gap: 14px;
+    }
+
+    .grid-4 {
+      display: grid;
+      grid-template-columns: repeat(4, minmax(0, 1fr));
+      gap: 10px;
+    }
+
+    @media (max-width: 720px) {
+      .grid-3, .grid-2, .grid-4 {
+        grid-template-columns: 1fr;
+      }
+    }
+
+    .card {
+      background: var(--bg-canvas);
+      border: 1px solid var(--border);
+      border-radius: 9px;
+      padding: 13px 14px;
+      break-inside: avoid;
+    }
+
+    .card-teal { border-top: 3px solid var(--teal); }
+    .card-cobalt { border-top: 3px solid var(--cobalt); }
+    .card-amber { border-top: 3px solid var(--amber); }
+
+    .card p {
+      font-size: 13.2px;
+      line-height: 1.48;
+      color: var(--ink-muted);
+    }
+
+    /* Diagram */
+    figure.flow-figure {
+      margin: 0 0 12px;
+      padding: 12px;
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      background: #ffffff;
+      break-inside: avoid;
+    }
+
+    figure.flow-figure svg {
+      display: block;
+      width: 100%;
+      height: auto;
+    }
+
+    .step-list {
+      margin: 0;
+      padding-left: 18px;
+      font-size: 13.5px;
+      color: var(--ink-secondary);
+      display: grid;
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+      gap: 6px 20px;
+    }
+
+    @media (max-width: 680px) {
+      .step-list { grid-template-columns: 1fr; }
+    }
+
+    /* Lists inside cards */
+    .clean-list {
+      margin: 8px 0 0;
+      padding-left: 17px;
+      font-size: 13.2px;
+      color: var(--ink-secondary);
+    }
+
+    .clean-list li {
+      margin-bottom: 6px;
+    }
+
+    .clean-list li:last-child {
+      margin-bottom: 0;
+    }
+
+    /* API Snapshot */
+    .api-list {
+      list-style: none;
+      margin: 8px 0 0;
+      padding: 0;
+      display: flex;
+      flex-direction: column;
+      gap: 7px;
+      font-size: 12.8px;
+    }
+
+    .api-item {
+      display: flex;
+      align-items: baseline;
+      gap: 8px;
+      flex-wrap: wrap;
+    }
+
+    .pill {
+      display: inline-block;
+      padding: 1px 6px;
+      border-radius: 4px;
+      font-family: var(--font-mono);
+      font-size: 11px;
+      font-weight: 700;
+      min-width: 44px;
+      text-align: center;
+    }
+
+    .pill-post { background: #dcfce7; color: #166534; }
+    .pill-get { background: #dbeafe; color: #1e40af; }
+
+    .api-desc {
+      color: var(--ink-muted);
+      font-size: 12.5px;
+    }
+
+    /* AI Strip */
+    .step-chip {
+      background: var(--teal-bg);
+      border: 1px solid var(--teal-border);
+      border-radius: 8px;
+      padding: 10px 11px;
+      break-inside: avoid;
+    }
+
+    .step-chip strong {
+      display: block;
+      font-size: 12.5px;
+      color: var(--teal);
+      margin-bottom: 3px;
+    }
+
+    .step-chip span {
+      display: block;
+      font-size: 12.2px;
+      color: var(--ink-secondary);
+      line-height: 1.4;
+    }
+
+    /* Footer */
+    .doc-footer {
+      margin-top: 22px;
+      padding-top: 14px;
+      border-top: 1px solid var(--border);
+      display: flex;
+      flex-wrap: wrap;
+      justify-content: space-between;
+      gap: 8px 16px;
+      font-size: 12.5px;
+      color: var(--ink-muted);
+    }
+
+    @media print {
+      @page {
+        size: A4;
+        margin: 12mm;
+      }
+
+      body {
+        background: #ffffff;
+        padding: 0;
+        font-size: 12px;
+        line-height: 1.42;
+        print-color-adjust: exact;
+        -webkit-print-color-adjust: exact;
+      }
+
+      .brief-sheet {
+        border: none;
+        box-shadow: none;
+        padding: 0;
+        max-width: 100%;
+      }
+
+      .print-btn {
+        display: none !important;
+      }
+
+      section {
+        margin-top: 16px;
+      }
+
+      h2 {
+        break-after: avoid;
+      }
+
+      .card, .step-chip, figure.flow-figure {
+        break-inside: avoid;
+      }
+    }
+  </style>
+</head>
+<body>
+  <main class="brief-sheet">
+    <header class="hero">
+      <div class="hero-top">
+        <div>
+          <p class="eyebrow">System Architecture · Executive Design Brief</p>
+          <h1>The Unified Service Scheduler</h1>
+          <p class="pitch">
+            A conflict-free backend scheduling service that replaces manual workshop booking by checking real-time bay and technician availability and guaranteeing zero double-booking under concurrent traffic.
+          </p>
+        </div>
+        <button type="button" class="print-btn" onclick="window.print()">Print / Save as PDF</button>
+      </div>
+
+      <div class="badge-row">
+        <span class="badge badge-teal">Vehicle Service Scheduling</span>
+        <span class="badge badge-cobalt">Go + PostgreSQL</span>
+        <span class="badge">Zero Double-Booking</span>
+        <span class="badge">Spec-First · AI-Assisted</span>
+      </div>
+
+      <div class="companion-note">
+        <strong>Reading Guide:</strong> This brief is a 2-minute high-level overview. For the deep architectural rationale, database constraints, concurrency handling, and full API contract, see <code>docs/SYSTEM_DESIGN.md</code> and <code>api/openapi.yaml</code>.
+      </div>
+    </header>
+
+    <section>
+      <h2><span class="sec-num">1</span> What It Solves</h2>
+      <div class="grid-3">
+        <div class="card card-teal">
+          <h3>Smart Resource Matching</h3>
+          <p>Matches each vehicle service request to an active service bay of the right type and a certified technician during workshop hours.</p>
+        </div>
+        <div class="card card-cobalt">
+          <h3>Zero Double-Booking</h3>
+          <p>Combines real-time availability checks with database-level overlap protection so simultaneous requests never book the same bay, technician, or vehicle.</p>
+        </div>
+        <div class="card card-amber">
+          <h3>Retry-Safe Reliability</h3>
+          <p>Supports idempotency keys so unstable network retries safely return the original booking instead of creating duplicate appointments.</p>
+        </div>
+      </div>
+    </section>
+
+    <section>
+      <h2><span class="sec-num">2</span> How a Booking Works</h2>
+      <figure class="flow-figure">
+        <svg viewBox="0 0 820 210" role="img" aria-label="High-level appointment booking flow">
+          <defs>
+            <marker id="flow-arrow" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto">
+              <path d="M 0 1 L 10 5 L 0 9 z" fill="#0f766e" />
+            </marker>
+          </defs>
+
+          <!-- Stage 1 -->
+          <rect x="12" y="22" width="175" height="96" rx="9" fill="#f8fafc" stroke="#94a3b8" stroke-width="1.5" />
+          <text x="99" y="46" text-anchor="middle" font-size="12" font-weight="700" fill="#0f172a">1. Booking Request</text>
+          <text x="99" y="67" text-anchor="middle" font-size="10.5" fill="#475569">Workshop, Vehicle,</text>
+          <text x="99" y="83" text-anchor="middle" font-size="10.5" fill="#475569">Service Type &amp; Time</text>
+          <text x="99" y="101" text-anchor="middle" font-size="10" font-weight="600" fill="#0369a1">+ Optional Idempotency Key</text>
+
+          <!-- Stage 2 -->
+          <rect x="217" y="22" width="175" height="96" rx="9" fill="#f0f9ff" stroke="#0369a1" stroke-width="1.5" />
+          <text x="304" y="46" text-anchor="middle" font-size="12" font-weight="700" fill="#0369a1">2. API Layer</text>
+          <text x="304" y="67" text-anchor="middle" font-size="10.5" fill="#334155">Validates request format</text>
+          <text x="304" y="83" text-anchor="middle" font-size="10.5" fill="#334155">&amp; replays safe retries</text>
+          <text x="304" y="101" text-anchor="middle" font-size="10" font-weight="600" fill="#0369a1">Clean JSON Error Codes</text>
+
+          <!-- Stage 3 -->
+          <rect x="422" y="22" width="175" height="96" rx="9" fill="#f0fdfa" stroke="#0f766e" stroke-width="1.6" />
+          <text x="509" y="46" text-anchor="middle" font-size="12" font-weight="700" fill="#0f766e">3. Scheduling Core</text>
+          <text x="509" y="67" text-anchor="middle" font-size="10.5" fill="#334155">Checks local workshop hours</text>
+          <text x="509" y="83" text-anchor="middle" font-size="10.5" fill="#334155">&amp; balances workload across</text>
+          <text x="509" y="101" text-anchor="middle" font-size="10" font-weight="600" fill="#0f766e">Free Bay + Certified Tech</text>
+
+          <!-- Stage 4 -->
+          <rect x="627" y="22" width="181" height="96" rx="9" fill="#fffbeb" stroke="#b45309" stroke-width="1.6" />
+          <text x="717" y="46" text-anchor="middle" font-size="12" font-weight="700" fill="#92400e">4. Database Safety Net</text>
+          <text x="717" y="67" text-anchor="middle" font-size="10.5" fill="#78350f">PostgreSQL blocks any</text>
+          <text x="717" y="83" text-anchor="middle" font-size="10.5" fill="#78350f">time-slot clash &amp; saves</text>
+          <text x="717" y="101" text-anchor="middle" font-size="10" font-weight="700" fill="#92400e">Confirmed Appointment</text>
+
+          <!-- Arrows -->
+          <line x1="187" y1="70" x2="215" y2="70" stroke="#0f766e" stroke-width="1.7" marker-end="url(#flow-arrow)" />
+          <line x1="392" y1="70" x2="420" y2="70" stroke="#0f766e" stroke-width="1.7" marker-end="url(#flow-arrow)" />
+          <line x1="597" y1="70" x2="625" y2="70" stroke="#0f766e" stroke-width="1.7" marker-end="url(#flow-arrow)" />
+
+          <!-- Bottom Visibility Strip -->
+          <rect x="12" y="144" width="796" height="48" rx="8" fill="#f1f5f9" stroke="#cbd5e1" stroke-width="1.2" />
+          <text x="410" y="165" text-anchor="middle" font-size="11.5" font-weight="700" fill="#0f172a">Built-in Operational Visibility</text>
+          <text x="410" y="182" text-anchor="middle" font-size="10.5" fill="#475569">Health Check (/health)  ·  Prometheus Metrics (/metrics)  ·  Privacy-Safe Structured Logs (IDs only, no raw customer PII)</text>
+        </svg>
+      </figure>
+
+      <ol class="step-list">
+        <li>Client sends a booking request with workshop, vehicle, service type, and start time.</li>
+        <li>API validates inputs, checks idempotency keys, and resolves the owner directly from the vehicle.</li>
+        <li>Core checks workshop operating hours and selects the least-busy free bay and qualified technician.</li>
+        <li>PostgreSQL commits the confirmed appointment while enforcing strict non-overlap rules across resources.</li>
+      </ol>
+    </section>
+
+    <section>
+      <h2><span class="sec-num">3</span> Key Architectural Decisions</h2>
+      <div class="grid-2">
+        <div class="card card-teal">
+          <h3>Clean Modular Structure (Hexagonal)</h3>
+          <p>Core scheduling rules sit completely separate from HTTP and database code, so adding SMS/email events, caching, or new APIs later requires zero changes to business logic.</p>
+        </div>
+        <div class="card card-cobalt">
+          <h3>Database-Enforced Integrity</h3>
+          <p>Overlap protection lives inside PostgreSQL rather than in-memory locks, guaranteeing zero double-booking even when scaling across multiple stateless API servers.</p>
+        </div>
+        <div class="card card-amber">
+          <h3>Focused, Pragmatic Scope</h3>
+          <p>Delivers 5 crisp endpoints and derives customer ownership automatically from the vehicle record, eliminating data mismatches and unnecessary boilerplate.</p>
+        </div>
+        <div class="card">
+          <h3>Production Security &amp; Privacy</h3>
+          <p>Authentication is designed for an upstream API Gateway (enterprise standard) with workshop-level tenant isolation and zero customer personal data written to logs.</p>
+        </div>
+      </div>
+    </section>
+
+    <section>
+      <h2><span class="sec-num">4</span> Tech Stack &amp; API at a Glance</h2>
+      <div class="grid-2">
+        <div class="card">
+          <h3>Chosen Stack</h3>
+          <ul class="clean-list">
+            <li><strong>Go:</strong> Fast execution, clean standard library, and built-in race testing for concurrent booking verification.</li>
+            <li><strong>PostgreSQL 16:</strong> Native time-range constraints that enforce non-overlapping bookings reliably.</li>
+            <li><strong>OpenAPI 3.0:</strong> Clear, language-agnostic API contract for client and partner integration.</li>
+            <li><strong>Docker Compose &amp; Makefile:</strong> Single-command local startup, database seeding, and automated tests.</li>
+          </ul>
+        </div>
+
+        <div class="card">
+          <h3>API Snapshot (5 Endpoints)</h3>
+          <ul class="api-list">
+            <li class="api-item">
+              <span class="pill pill-post">POST</span>
+              <code>/api/v1/appointments</code>
+              <span class="api-desc">— Book &amp; confirm slot</span>
+            </li>
+            <li class="api-item">
+              <span class="pill pill-get">GET</span>
+              <code>/api/v1/appointments</code>
+              <span class="api-desc">— Filter &amp; list bookings</span>
+            </li>
+            <li class="api-item">
+              <span class="pill pill-get">GET</span>
+              <code>/api/v1/appointments/{id}</code>
+              <span class="api-desc">— Full booking details</span>
+            </li>
+            <li class="api-item">
+              <span class="pill pill-get">GET</span>
+              <code>/health</code>
+              <span class="api-desc">— Service &amp; DB readiness</span>
+            </li>
+            <li class="api-item">
+              <span class="pill pill-get">GET</span>
+              <code>/metrics</code>
+              <span class="api-desc">— Prometheus metrics</span>
+            </li>
+          </ul>
+        </div>
+      </div>
+    </section>
+
+    <section>
+      <h2><span class="sec-num">5</span> Built to Scale</h2>
+      <div class="grid-3">
+        <div class="card">
+          <h3>Async Notifications</h3>
+          <p>Ready for a transactional outbox pattern to publish booking events to Kafka/SQS for SMS and email confirmations without slowing down bookings.</p>
+        </div>
+        <div class="card">
+          <h3>High-Traffic Browsing</h3>
+          <p>Read replicas and short-lived caching can absorb 20–50× read spikes when public availability search is added alongside write-safe booking.</p>
+        </div>
+        <div class="card">
+          <h3>Multi-Domain Growth</h3>
+          <p>Clean port boundaries allow seamless integration with adjacent automotive retail domains—Inventory, Sales Leads, and dealership DMS workflows.</p>
+        </div>
+      </div>
+    </section>
+
+    <section>
+      <h2><span class="sec-num">6</span> AI-Assisted Engineering Workflow</h2>
+      <div class="grid-4">
+        <div class="step-chip">
+          <strong>1. Spec First</strong>
+          <span>Architecture &amp; OpenAPI contract locked before writing application code.</span>
+        </div>
+        <div class="step-chip">
+          <strong>2. Test First</strong>
+          <span>Business-rule &amp; concurrency test suites defined before implementation.</span>
+        </div>
+        <div class="step-chip">
+          <strong>3. Human Guardrails</strong>
+          <span>Repository rules (<code>AGENTS.md</code>) and line-by-line diff reviews on every slice.</span>
+        </div>
+        <div class="step-chip">
+          <strong>4. Verified Delivery</strong>
+          <span>Race-checked integration tests and an independent adversarial code audit.</span>
+        </div>
+      </div>
+    </section>
+
+    <footer class="doc-footer">
+      <span><strong>Detailed Technical Design:</strong> <code>docs/SYSTEM_DESIGN.md</code></span>
+      <span><strong>API Contract:</strong> <code>api/openapi.yaml</code></span>
+      <span><strong>Setup &amp; AI Narrative:</strong> <code>README.md</code></span>
+    </footer>
+  </main>
+</body>
+</html>
