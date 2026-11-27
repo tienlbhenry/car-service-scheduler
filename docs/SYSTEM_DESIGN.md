@@ -300,7 +300,7 @@ Authentication is intentionally handled outside this service (see Section 2) so 
    - `SERVICE_ADVISOR` / `WORKSHOP_ADMIN`: Scoped strictly to their assigned `workshop_id` list, guaranteeing **multi-tenant isolation** across dealerships.
    - `B2B_PARTNER` (DMS integrations): Authorized via OAuth2 Client Credentials with explicit scopes (`appointments:write`, `appointments:read`) and tenant binding.
 3. **Middleware Plug-In Point:**
-   - The inbound HTTP chain is structured as `Recovery -> RequestID -> StructuredLogging -> Metrics -> [AuthN/AuthZ Middleware in Prod] -> Handler`. Adding `AuthMiddleware` injects an `Actor` into `context.Context` without touching `internal/domain` or `internal/service` business logic.
+   - The inbound HTTP chain is structured as `RequestID -> StructuredLogging & Metrics -> Recovery -> [AuthN/AuthZ Middleware in Prod] -> Handler`. Adding `AuthMiddleware` injects an `Actor` into `context.Context` without touching `internal/domain` or `internal/service` business logic.
 4. **Security-by-Design Active in Current Implementation:**
    - **No Raw PII in Logs:** Structured JSON logs emit UUIDs only (`request_id`, `workshop_id`, `vehicle_id`, `customer_id`, `appointment_id`) and never log customer names, emails, phone numbers, or raw VINs (GDPR-aligned).
    - **Authoritative Ownership Derivation:** `customer_id` is always resolved from `vehicles.customer_id` on the server rather than trusted from client input.
@@ -315,7 +315,7 @@ Authentication is intentionally handled outside this service (see Section 2) so 
 - **Prometheus Metrics (`GET /metrics`):** Exposes Prometheus text format (`0.0.4`) counters and histograms tracking:
   - `http_requests_total{method,path,status}`
   - `http_request_duration_seconds{method,path}`
-  - `appointments_booking_outcomes_total{outcome}` (`confirmed`, `replayed`, `no_available_bay`, `no_qualified_technician`, `vehicle_conflict`, `idempotency_mismatch`, `booking_busy`, `validation_error`, `not_found`, `internal_error`)
+  - `appointments_booking_outcomes_total{outcome}` (`confirmed`, `replayed`, `no_available_bay`, `no_qualified_technician`, `vehicle_conflict`, `idempotency_mismatch`, `start_time_in_past`, `outside_business_hours`, `booking_busy`, `validation_error`, `not_found`, `internal_error`)
 
 ### Production Extension
 - **Distributed Tracing:** Instrument HTTP middleware and `pgx` tracer hooks with **OpenTelemetry** (`otelhttp` + `otelpgx`), exporting spans via OTLP to Grafana Tempo or Jaeger with `trace_id` correlated into `slog` records.

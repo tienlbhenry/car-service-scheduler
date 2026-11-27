@@ -12,7 +12,7 @@ services:
       - ./migrations/001_init.sql:/docker-entrypoint-initdb.d/001_init.sql:ro
       - ./migrations/002_seed.sql:/docker-entrypoint-initdb.d/002_seed.sql:ro
     healthcheck:
-      test: ["CMD-SHELL", "pg_isready -U scheduler -d car_service_scheduler"]
+      test: ["CMD-SHELL", "pg_isready -h 127.0.0.1 -U scheduler -d car_service_scheduler"]
       interval: 3s
       timeout: 3s
       retries: 15

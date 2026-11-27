@@ -140,34 +140,54 @@ func (m *Metrics) ServeHTTP(w http.ResponseWriter, _ *http.Request) {
 	b.WriteString("# HELP http_requests_total Total number of HTTP requests processed.\n")
 	b.WriteString("# TYPE http_requests_total counter\n")
 	for _, k := range reqKeys {
-		fmt.Fprintf(&b, "http_requests_total{method=%q,path=%q,status=%q} %d\n",
-			k.method, k.path, strconv.Itoa(k.status), reqSnapshot[k])
+		fmt.Fprintf(&b, "http_requests_total{method=\"%s\",path=\"%s\",status=\"%s\"} %d\n",
+			promEscapeLabel(k.method), promEscapeLabel(k.path), strconv.Itoa(k.status), reqSnapshot[k])
 	}
 
 	b.WriteString("# HELP http_request_duration_seconds HTTP request latency in seconds.\n")
 	b.WriteString("# TYPE http_request_duration_seconds histogram\n")
 	for _, k := range durKeys {
 		s := durSnapshot[k]
+		methodEsc := promEscapeLabel(k.method)
+		pathEsc := promEscapeLabel(k.path)
 		for i, bound := range durationBuckets {
-			fmt.Fprintf(&b, "http_request_duration_seconds_bucket{method=%q,path=%q,le=%q} %d\n",
-				k.method, k.path, strconv.FormatFloat(bound, 'g', -1, 64), s.buckets[i])
+			fmt.Fprintf(&b, "http_request_duration_seconds_bucket{method=\"%s\",path=\"%s\",le=\"%s\"} %d\n",
+				methodEsc, pathEsc, strconv.FormatFloat(bound, 'g', -1, 64), s.buckets[i])
 		}
-		fmt.Fprintf(&b, "http_request_duration_seconds_bucket{method=%q,path=%q,le=\"+Inf\"} %d\n",
-			k.method, k.path, s.count)
-		fmt.Fprintf(&b, "http_request_duration_seconds_sum{method=%q,path=%q} %s\n",
-			k.method, k.path, strconv.FormatFloat(s.sum, 'f', 6, 64))
-		fmt.Fprintf(&b, "http_request_duration_seconds_count{method=%q,path=%q} %d\n",
-			k.method, k.path, s.count)
+		fmt.Fprintf(&b, "http_request_duration_seconds_bucket{method=\"%s\",path=\"%s\",le=\"+Inf\"} %d\n",
+			methodEsc, pathEsc, s.count)
+		fmt.Fprintf(&b, "http_request_duration_seconds_sum{method=\"%s\",path=\"%s\"} %s\n",
+			methodEsc, pathEsc, strconv.FormatFloat(s.sum, 'f', 6, 64))
+		fmt.Fprintf(&b, "http_request_duration_seconds_count{method=\"%s\",path=\"%s\"} %d\n",
+			methodEsc, pathEsc, s.count)
 	}
 
 	b.WriteString("# HELP appointments_booking_outcomes_total Total booking request outcomes.\n")
 	b.WriteString("# TYPE appointments_booking_outcomes_total counter\n")
 	for _, k := range outcomeKeys {
-		fmt.Fprintf(&b, "appointments_booking_outcomes_total{outcome=%q} %d\n",
-			k, outcomeSnapshot[k])
+		fmt.Fprintf(&b, "appointments_booking_outcomes_total{outcome=\"%s\"} %d\n",
+			promEscapeLabel(k), outcomeSnapshot[k])
 	}
 
 	w.Header().Set("Content-Type", "text/plain; version=0.0.4; charset=utf-8")
 	w.WriteHeader(http.StatusOK)
 	_, _ = w.Write([]byte(b.String()))
+}
+
+func promEscapeLabel(s string) string {
+	var b strings.Builder
+	b.Grow(len(s))
+	for i := 0; i < len(s); i++ {
+		switch s[i] {
+		case '\\':
+			b.WriteString(`\\`)
+		case '"':
+			b.WriteString(`\"`)
+		case '\n':
+			b.WriteString(`\n`)
+		default:
+			b.WriteByte(s[i])
+		}
+	}
+	return b.String()
 }

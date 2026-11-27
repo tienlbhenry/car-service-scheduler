@@ -3,6 +3,7 @@ package main
 import (
 	"context"
 	"errors"
+	"fmt"
 	"log/slog"
 	"net/http"
 	"os"
@@ -19,7 +20,13 @@ import (
 
 func main() {
 	logger := newLogger(os.Getenv("LOG_LEVEL"))
+	if err := run(logger); err != nil {
+		logger.Error("server exited with error", slog.String("error", err.Error()))
+		os.Exit(1)
+	}
+}
 
+func run(logger *slog.Logger) error {
 	databaseURL := strings.TrimSpace(os.Getenv("DATABASE_URL"))
 	if databaseURL == "" {
 		databaseURL = "postgres://scheduler:scheduler@localhost:5432/car_service_scheduler?sslmode=disable"
@@ -33,12 +40,27 @@ func main() {
 	ctx, stop := signal.NotifyContext(context.Background(), syscall.SIGINT, syscall.SIGTERM)
 	defer stop()
 
-	pool, err := pgxpool.New(ctx, databaseURL)
+	poolCfg, err := pgxpool.ParseConfig(databaseURL)
 	if err != nil {
-		logger.Error("failed to initialize database pool", slog.String("error", err.Error()))
-		os.Exit(1)
+		return fmt.Errorf("parse database config: %w", err)
+	}
+	poolCfg.MaxConns = 25
+	poolCfg.MinConns = 2
+	poolCfg.MaxConnLifetime = 30 * time.Minute
+	poolCfg.MaxConnIdleTime = 5 * time.Minute
+	poolCfg.HealthCheckPeriod = 30 * time.Second
+
+	pool, err := pgxpool.NewWithConfig(ctx, poolCfg)
+	if err != nil {
+		return fmt.Errorf("initialize database pool: %w", err)
 	}
 	defer pool.Close()
+
+	pingCtx, pingCancel := context.WithTimeout(ctx, 5*time.Second)
+	defer pingCancel()
+	if err := pool.Ping(pingCtx); err != nil {
+		return fmt.Errorf("startup database ping failed: %w", err)
+	}
 
 	repo := postgres.NewRepository(pool)
 	scheduler := service.NewSchedulerService(repo, service.SystemClock{})
@@ -66,18 +88,18 @@ func main() {
 	select {
 	case err := <-errCh:
 		if err != nil {
-			logger.Error("http server failed", slog.String("error", err.Error()))
-			os.Exit(1)
+			return fmt.Errorf("http server failed: %w", err)
 		}
+		return nil
 	case <-ctx.Done():
 		logger.Info("shutdown signal received")
 		shutdownCtx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
 		defer cancel()
 		if err := srv.Shutdown(shutdownCtx); err != nil {
-			logger.Error("graceful shutdown failed", slog.String("error", err.Error()))
-			os.Exit(1)
+			return fmt.Errorf("graceful shutdown failed: %w", err)
 		}
 		logger.Info("http server stopped")
+		return nil
 	}
 }
 

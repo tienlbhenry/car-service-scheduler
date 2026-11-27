@@ -57,6 +57,10 @@ func (h *Handler) health(w http.ResponseWriter, r *http.Request) {
 
 	if err := h.scheduler.CheckHealth(ctx); err != nil {
 		meta.Outcome = "degraded"
+		h.logger.WarnContext(r.Context(), "health check failed",
+			slog.String("request_id", meta.RequestID),
+			slog.String("error", err.Error()),
+		)
 		writeJSON(w, http.StatusServiceUnavailable, healthResponse{
 			Status:   "degraded",
 			Database: "down",

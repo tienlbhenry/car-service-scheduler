@@ -91,8 +91,8 @@ func toAppointmentDetailResponse(appt domain.Appointment) appointmentDetailRespo
 	return appointmentDetailResponse{
 		ID:        appt.ID.String(),
 		Status:    string(appt.Status),
-		StartTime: appt.StartTime.UTC().Format(time.RFC3339),
-		EndTime:   appt.EndTime.UTC().Format(time.RFC3339),
+		StartTime: appt.StartTime.UTC().Format(time.RFC3339Nano),
+		EndTime:   appt.EndTime.UTC().Format(time.RFC3339Nano),
 		Workshop: workshopSummaryResponse{
 			ID:        appt.Workshop.ID.String(),
 			Name:      appt.Workshop.Name,
@@ -131,6 +131,6 @@ func toAppointmentDetailResponse(appt domain.Appointment) appointmentDetailRespo
 			Name:   appt.Technician.Name,
 			Skills: skills,
 		},
-		CreatedAt: appt.CreatedAt.UTC().Format(time.RFC3339),
+		CreatedAt: appt.CreatedAt.UTC().Format(time.RFC3339Nano),
 	}
 }

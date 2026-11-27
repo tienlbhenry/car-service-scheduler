@@ -1,6 +1,8 @@
 package http
 
 import (
+	"context"
+	"log/slog"
 	"net/http"
 	"strconv"
 	"strings"
@@ -10,15 +12,23 @@ import (
 	"car-service-scheduler/internal/service"
 )
 
-const maxIdempotencyKeyLen = 128
+const (
+	maxIdempotencyKeyLen = 128
+	requestTimeout       = 10 * time.Second
+)
 
 func (h *Handler) createAppointment(w http.ResponseWriter, r *http.Request) {
 	meta := getRequestMeta(r.Context())
 
-	idempotencyKey := r.Header.Get("Idempotency-Key")
-	if idempotencyKey != "" {
-		trimmed := strings.TrimSpace(idempotencyKey)
-		if trimmed == "" || len(idempotencyKey) > maxIdempotencyKeyLen {
+	idempotencyKey := ""
+	if vals := r.Header.Values("Idempotency-Key"); len(vals) > 0 {
+		if len(vals) > 1 {
+			h.recordBookingFailure(meta, "validation_error")
+			writeErrorJSON(w, http.StatusBadRequest, "VALIDATION_ERROR", "only one Idempotency-Key header is allowed", meta.RequestID)
+			return
+		}
+		trimmed := strings.TrimSpace(vals[0])
+		if trimmed == "" || len(vals[0]) > maxIdempotencyKeyLen {
 			h.recordBookingFailure(meta, "validation_error")
 			writeErrorJSON(w, http.StatusBadRequest, "VALIDATION_ERROR", "Idempotency-Key must be between 1 and 128 non-whitespace characters", meta.RequestID)
 			return
@@ -67,7 +77,10 @@ func (h *Handler) createAppointment(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	res, err := h.scheduler.BookAppointment(r.Context(), service.BookAppointmentCommand{
+	ctx, cancel := context.WithTimeout(r.Context(), requestTimeout)
+	defer cancel()
+
+	res, err := h.scheduler.BookAppointment(ctx, service.BookAppointmentCommand{
 		WorkshopID:     workshopID,
 		VehicleID:      vehicleID,
 		ServiceTypeID:  serviceTypeID,
@@ -76,6 +89,13 @@ func (h *Handler) createAppointment(w http.ResponseWriter, r *http.Request) {
 	})
 	if err != nil {
 		status, code, msg, outcome := mapDomainError(err)
+		if status == http.StatusInternalServerError {
+			h.logger.ErrorContext(r.Context(), "create appointment failed",
+				slog.String("request_id", meta.RequestID),
+				slog.String("workshop_id", meta.WorkshopID),
+				slog.String("error", err.Error()),
+			)
+		}
 		h.recordBookingFailure(meta, outcome)
 		writeErrorJSON(w, status, code, msg, meta.RequestID)
 		return
@@ -106,9 +126,19 @@ func (h *Handler) getAppointmentByID(w http.ResponseWriter, r *http.Request) {
 	}
 	meta.AppointmentID = id.String()
 
-	appt, err := h.scheduler.GetAppointment(r.Context(), id)
+	ctx, cancel := context.WithTimeout(r.Context(), requestTimeout)
+	defer cancel()
+
+	appt, err := h.scheduler.GetAppointment(ctx, id)
 	if err != nil {
 		status, code, msg, outcome := mapDomainError(err)
+		if status == http.StatusInternalServerError {
+			h.logger.ErrorContext(r.Context(), "get appointment failed",
+				slog.String("request_id", meta.RequestID),
+				slog.String("appointment_id", meta.AppointmentID),
+				slog.String("error", err.Error()),
+			)
+		}
 		meta.Outcome = outcome
 		writeErrorJSON(w, status, code, msg, meta.RequestID)
 		return
@@ -125,8 +155,8 @@ func (h *Handler) listAppointments(w http.ResponseWriter, r *http.Request) {
 
 	var filter service.ListAppointmentsFilter
 
-	if raw := q.Get("workshop_id"); raw != "" {
-		id, err := domain.ParseID(raw)
+	if q.Has("workshop_id") {
+		id, err := domain.ParseID(q.Get("workshop_id"))
 		if err != nil {
 			meta.Outcome = "validation_error"
 			writeErrorJSON(w, http.StatusBadRequest, "VALIDATION_ERROR", "workshop_id must be a valid UUID", meta.RequestID)
@@ -136,8 +166,8 @@ func (h *Handler) listAppointments(w http.ResponseWriter, r *http.Request) {
 		meta.WorkshopID = id.String()
 	}
 
-	if raw := q.Get("vehicle_id"); raw != "" {
-		id, err := domain.ParseID(raw)
+	if q.Has("vehicle_id") {
+		id, err := domain.ParseID(q.Get("vehicle_id"))
 		if err != nil {
 			meta.Outcome = "validation_error"
 			writeErrorJSON(w, http.StatusBadRequest, "VALIDATION_ERROR", "vehicle_id must be a valid UUID", meta.RequestID)
@@ -146,7 +176,8 @@ func (h *Handler) listAppointments(w http.ResponseWriter, r *http.Request) {
 		filter.VehicleID = &id
 	}
 
-	if raw := q.Get("date"); raw != "" {
+	if q.Has("date") {
+		raw := q.Get("date")
 		if _, err := time.Parse(time.DateOnly, raw); err != nil {
 			meta.Outcome = "validation_error"
 			writeErrorJSON(w, http.StatusBadRequest, "VALIDATION_ERROR", "date must be in YYYY-MM-DD format", meta.RequestID)
@@ -176,9 +207,19 @@ func (h *Handler) listAppointments(w http.ResponseWriter, r *http.Request) {
 		filter.Offset = offset
 	}
 
-	res, err := h.scheduler.ListAppointments(r.Context(), filter)
+	ctx, cancel := context.WithTimeout(r.Context(), requestTimeout)
+	defer cancel()
+
+	res, err := h.scheduler.ListAppointments(ctx, filter)
 	if err != nil {
 		status, code, msg, outcome := mapDomainError(err)
+		if status == http.StatusInternalServerError {
+			h.logger.ErrorContext(r.Context(), "list appointments failed",
+				slog.String("request_id", meta.RequestID),
+				slog.String("workshop_id", meta.WorkshopID),
+				slog.String("error", err.Error()),
+			)
+		}
 		meta.Outcome = outcome
 		writeErrorJSON(w, status, code, msg, meta.RequestID)
 		return

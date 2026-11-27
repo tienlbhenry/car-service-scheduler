@@ -486,3 +486,81 @@ func TestObservabilityMetricsAndNoPIILogs(t *testing.T) {
 		}
 	}
 }
+
+func TestRegression_AuditHardening(t *testing.T) {
+	t.Run("unmatched route uses fixed label and does not leak raw path", func(t *testing.T) {
+		var logBuf bytes.Buffer
+		logger := slog.New(slog.NewJSONHandler(&logBuf, nil))
+		h := httpadapter.NewHandler(&fakeScheduler{}, logger, httpadapter.NewMetrics()).Routes()
+
+		rec := httptest.NewRecorder()
+		h.ServeHTTP(rec, httptest.NewRequest(http.MethodGet, "/api/v1/unknown/secret-vin-123", nil))
+		if rec.Code != http.StatusNotFound {
+			t.Fatalf("expected 404, got %d", rec.Code)
+		}
+
+		metricsRec := httptest.NewRecorder()
+		h.ServeHTTP(metricsRec, httptest.NewRequest(http.MethodGet, "/metrics", nil))
+		if strings.Contains(metricsRec.Body.String(), "secret-vin-123") {
+			t.Fatalf("metrics leaked unmatched path: %s", metricsRec.Body.String())
+		}
+		if !strings.Contains(metricsRec.Body.String(), `path="unmatched"`) {
+			t.Fatalf("expected fixed path=\"unmatched\" label in metrics:\n%s", metricsRec.Body.String())
+		}
+		if strings.Contains(logBuf.String(), "secret-vin-123") {
+			t.Fatalf("log leaked unmatched path: %s", logBuf.String())
+		}
+	})
+
+	t.Run("control characters in X-Request-ID are replaced", func(t *testing.T) {
+		h := httpadapter.NewHandler(&fakeScheduler{}, slog.New(slog.NewJSONHandler(&bytes.Buffer{}, nil)), httpadapter.NewMetrics()).Routes()
+		req := httptest.NewRequest(http.MethodGet, "/health", nil)
+		req.Header.Set("X-Request-ID", "bad\tid\x00value")
+		rec := httptest.NewRecorder()
+		h.ServeHTTP(rec, req)
+
+		gotID := rec.Header().Get("X-Request-ID")
+		if gotID == "" || strings.ContainsAny(gotID, "\t\x00") || gotID == "bad\tid\x00value" {
+			t.Fatalf("expected sanitized generated X-Request-ID, got %q", gotID)
+		}
+	})
+
+	t.Run("explicitly empty Idempotency-Key and empty date query return 400", func(t *testing.T) {
+		h := httpadapter.NewHandler(&fakeScheduler{}, slog.New(slog.NewJSONHandler(&bytes.Buffer{}, nil)), httpadapter.NewMetrics()).Routes()
+
+		req := httptest.NewRequest(http.MethodPost, "/api/v1/appointments", strings.NewReader(validBookingBody()))
+		req.Header.Set("Idempotency-Key", "")
+		rec := httptest.NewRecorder()
+		h.ServeHTTP(rec, req)
+		if rec.Code != http.StatusBadRequest {
+			t.Fatalf("expected 400 for empty Idempotency-Key header, got %d", rec.Code)
+		}
+
+		listRec := httptest.NewRecorder()
+		h.ServeHTTP(listRec, httptest.NewRequest(http.MethodGet, "/api/v1/appointments?date=", nil))
+		if listRec.Code != http.StatusBadRequest {
+			t.Fatalf("expected 400 for empty date query param, got %d", listRec.Code)
+		}
+	})
+
+	t.Run("sub-second RFC3339Nano precision is preserved in responses", func(t *testing.T) {
+		appt := sampleAppointment()
+		appt.StartTime = time.Date(2027, 6, 15, 9, 0, 0, 500_000_000, time.UTC)
+		appt.EndTime = appt.StartTime.Add(60 * time.Minute)
+		sched := &fakeScheduler{
+			bookFn: func(_ context.Context, _ service.BookAppointmentCommand) (*service.BookAppointmentResult, error) {
+				return &service.BookAppointmentResult{Appointment: appt}, nil
+			},
+		}
+		h := httpadapter.NewHandler(sched, slog.New(slog.NewJSONHandler(&bytes.Buffer{}, nil)), httpadapter.NewMetrics()).Routes()
+
+		rec := httptest.NewRecorder()
+		h.ServeHTTP(rec, httptest.NewRequest(http.MethodPost, "/api/v1/appointments", strings.NewReader(validBookingBody())))
+		if rec.Code != http.StatusCreated {
+			t.Fatalf("expected 201, got %d", rec.Code)
+		}
+		if !strings.Contains(rec.Body.String(), "2027-06-15T09:00:00.5Z") || !strings.Contains(rec.Body.String(), "2027-06-15T10:00:00.5Z") {
+			t.Fatalf("expected sub-second RFC3339Nano timestamps, got %s", rec.Body.String())
+		}
+	})
+}

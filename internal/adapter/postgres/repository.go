@@ -219,7 +219,7 @@ func (r *Repository) AllocateAndCreate(ctx context.Context, params service.Alloc
 		}
 
 		apptID := domain.NewID()
-		var createdAt, updatedAt time.Time
+		var startTime, endTime, createdAt, updatedAt time.Time
 		err = tx.QueryRow(ctx, `
 			INSERT INTO appointments (
 				id, workshop_id, customer_id, vehicle_id, service_type_id,
@@ -230,7 +230,7 @@ func (r *Repository) AllocateAndCreate(ctx context.Context, params service.Alloc
 				$6, $7, $8, $9, $10,
 				$11, $12
 			)
-			RETURNING created_at, updated_at`,
+			RETURNING start_time, end_time, created_at, updated_at`,
 			apptID,
 			params.Workshop.ID,
 			params.Customer.ID,
@@ -243,7 +243,7 @@ func (r *Repository) AllocateAndCreate(ctx context.Context, params service.Alloc
 			string(domain.AppointmentStatusConfirmed),
 			idemKeyPtr,
 			reqHashPtr,
-		).Scan(&createdAt, &updatedAt)
+		).Scan(&startTime, &endTime, &createdAt, &updatedAt)
 		if err != nil {
 			return nil, err
 		}
@@ -252,11 +252,16 @@ func (r *Repository) AllocateAndCreate(ctx context.Context, params service.Alloc
 			return nil, err
 		}
 
+		persistedHash := ""
+		if params.IdempotencyKey != "" {
+			persistedHash = params.RequestHash
+		}
+
 		return &domain.Appointment{
 			ID:             apptID,
 			Status:         domain.AppointmentStatusConfirmed,
-			StartTime:      params.Slot.Start.UTC(),
-			EndTime:        params.Slot.End.UTC(),
+			StartTime:      startTime.UTC(),
+			EndTime:        endTime.UTC(),
 			Workshop:       params.Workshop,
 			Customer:       params.Customer,
 			Vehicle:        params.Vehicle,
@@ -264,7 +269,7 @@ func (r *Repository) AllocateAndCreate(ctx context.Context, params service.Alloc
 			ServiceBay:     bay,
 			Technician:     tech,
 			IdempotencyKey: params.IdempotencyKey,
-			RequestHash:    params.RequestHash,
+			RequestHash:    persistedHash,
 			CreatedAt:      createdAt.UTC(),
 			UpdatedAt:      updatedAt.UTC(),
 		}, nil
@@ -383,6 +388,17 @@ func (r *Repository) List(ctx context.Context, filter service.ListAppointmentsFi
 		filter.Limit = 20
 	}
 
+	tx, err := r.pool.BeginTx(ctx, pgx.TxOptions{
+		IsoLevel:   pgx.RepeatableRead,
+		AccessMode: pgx.ReadOnly,
+	})
+	if err != nil {
+		return nil, fmt.Errorf("begin list transaction: %w", err)
+	}
+	defer func() {
+		_ = tx.Rollback(ctx)
+	}()
+
 	conditions := []string{"a.status = 'CONFIRMED'"}
 	args := make([]any, 0, 6)
 
@@ -403,7 +419,7 @@ func (r *Repository) List(ctx context.Context, filter service.ListAppointmentsFi
 		loc := time.UTC
 		if filter.WorkshopID != nil {
 			var tz string
-			err := r.pool.QueryRow(ctx, `SELECT timezone FROM workshops WHERE id = $1`, *filter.WorkshopID).Scan(&tz)
+			err := tx.QueryRow(ctx, `SELECT timezone FROM workshops WHERE id = $1`, *filter.WorkshopID).Scan(&tz)
 			if err != nil {
 				if errors.Is(err, pgx.ErrNoRows) {
 					return &service.ListAppointmentsResult{
@@ -434,7 +450,7 @@ func (r *Repository) List(ctx context.Context, filter service.ListAppointmentsFi
 
 	var total int
 	countQuery := "SELECT COUNT(*) FROM appointments a" + whereClause
-	if err := r.pool.QueryRow(ctx, countQuery, args...).Scan(&total); err != nil {
+	if err := tx.QueryRow(ctx, countQuery, args...).Scan(&total); err != nil {
 		return nil, fmt.Errorf("count appointments: %w", err)
 	}
 
@@ -445,7 +461,7 @@ func (r *Repository) List(ctx context.Context, filter service.ListAppointmentsFi
 	listQuery := appointmentBaseSelect + whereClause +
 		fmt.Sprintf(" ORDER BY a.start_time ASC, a.id ASC LIMIT %s OFFSET %s", limitPlaceholder, offsetPlaceholder)
 
-	rows, err := r.pool.Query(ctx, listQuery, listArgs...)
+	rows, err := tx.Query(ctx, listQuery, listArgs...)
 	if err != nil {
 		return nil, fmt.Errorf("list appointments: %w", err)
 	}
@@ -461,6 +477,10 @@ func (r *Repository) List(ctx context.Context, filter service.ListAppointmentsFi
 	}
 	if err := rows.Err(); err != nil {
 		return nil, fmt.Errorf("iterate listed appointments: %w", err)
+	}
+
+	if err := tx.Commit(ctx); err != nil {
+		return nil, fmt.Errorf("commit list transaction: %w", err)
 	}
 
 	return &service.ListAppointmentsResult{

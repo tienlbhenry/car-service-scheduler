@@ -24,7 +24,7 @@ up:
 
 up-db:
 	$(COMPOSE) up -d db
-	@until $(COMPOSE) exec -T db pg_isready -U $(DB_USER) -d $(DB_NAME) >/dev/null 2>&1; do sleep 1; done
+	@until $(COMPOSE) exec -T db pg_isready -h 127.0.0.1 -U $(DB_USER) -d $(DB_NAME) >/dev/null 2>&1; do sleep 1; done
 
 down:
 	$(COMPOSE) down

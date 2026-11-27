@@ -53,7 +53,7 @@ func (rr *responseRecorder) Write(p []byte) (int, error) {
 func (h *Handler) withRequestID(next http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		reqID := strings.TrimSpace(r.Header.Get("X-Request-ID"))
-		if reqID == "" || len(reqID) > maxRequestIDLength {
+		if !isValidRequestID(reqID) {
 			reqID = domain.NewID().String()
 		}
 
@@ -64,18 +64,37 @@ func (h *Handler) withRequestID(next http.Handler) http.Handler {
 	})
 }
 
+func isValidRequestID(s string) bool {
+	if len(s) == 0 || len(s) > maxRequestIDLength {
+		return false
+	}
+	for i := 0; i < len(s); i++ {
+		if s[i] < 0x21 || s[i] > 0x7E {
+			return false
+		}
+	}
+	return true
+}
+
 func (h *Handler) withRecovery(next http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		defer func() {
 			if rec := recover(); rec != nil {
+				if rec == http.ErrAbortHandler {
+					panic(http.ErrAbortHandler)
+				}
 				meta := getRequestMeta(r.Context())
+				pathLabel := normalizedRoutePattern(r)
 				if meta.Outcome == "" {
 					meta.Outcome = "internal_error"
+				}
+				if r.Method == http.MethodPost && pathLabel == "/api/v1/appointments" {
+					h.metrics.RecordBookingOutcome("internal_error")
 				}
 				h.logger.ErrorContext(r.Context(), "panic recovered",
 					slog.String("request_id", meta.RequestID),
 					slog.String("method", r.Method),
-					slog.String("path", r.URL.Path),
+					slog.String("path", pathLabel),
 				)
 				if rr, ok := w.(*responseRecorder); ok && rr.wroteHeader {
 					return
@@ -128,5 +147,5 @@ func normalizedRoutePattern(r *http.Request) string {
 		}
 		return r.Pattern
 	}
-	return r.URL.Path
+	return "unmatched"
 }
