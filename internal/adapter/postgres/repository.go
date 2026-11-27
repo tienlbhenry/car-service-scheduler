@@ -52,3 +52,14 @@ func (r *Repository) List(ctx context.Context, filter service.ListAppointmentsFi
 func (r *Repository) Ping(ctx context.Context) error {
 	return domain.ErrNotImplemented
 }
+
+// MapPgError translates a PostgreSQL driver error into a domain error and reports whether it is retryable.
+func MapPgError(err error) (mapped error, retryable bool) {
+	return domain.ErrNotImplemented, false
+}
+
+// ExecuteWithRetry runs fn up to maxAttempts times while fn returns a retryable error.
+func ExecuteWithRetry[T any](ctx context.Context, maxAttempts int, fn func(context.Context, int) (T, error)) (T, error) {
+	var zero T
+	return zero, domain.ErrNotImplemented
+}
