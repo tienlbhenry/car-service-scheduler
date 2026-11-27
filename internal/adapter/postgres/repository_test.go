@@ -11,6 +11,7 @@ import (
 	"car-service-scheduler/internal/adapter/postgres"
 	"car-service-scheduler/internal/domain"
 	"car-service-scheduler/internal/service"
+	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgconn"
 	"github.com/jackc/pgx/v5/pgxpool"
 )
@@ -517,5 +518,104 @@ func TestRepository_ConcurrentSameIdempotencyKeyReplay(t *testing.T) {
 	})
 	if !errors.Is(err, domain.ErrIdempotencyKeyMismatch) {
 		t.Fatalf("expected ErrIdempotencyKeyMismatch on payload change, got %v", err)
+	}
+}
+
+func TestRepository_IdempotencyKeyAdvisoryLockSerialization(t *testing.T) {
+	pool := openTestPool(t)
+	repo := postgres.NewRepository(pool)
+	svc := service.NewSchedulerService(repo, fixedClock{now: time.Date(2027, 6, 1, 0, 0, 0, 0, time.UTC)})
+
+	ctx := context.Background()
+	start := time.Date(2027, 6, 18, 10, 0, 0, 0, time.UTC)
+	end := start.Add(90 * time.Minute)
+	key := "advisory-lock-serialized-key"
+
+	wID := mustID(t, londonWorkshopID)
+	vID := mustID(t, teslaVehicleID)
+	stID := mustID(t, evDiagTypeID)
+	reqHash := service.ComputeRequestHash(wID, vID, stID, start)
+
+	tx1, err := pool.BeginTx(ctx, pgx.TxOptions{IsoLevel: pgx.ReadCommitted})
+	if err != nil {
+		t.Fatalf("begin tx1: %v", err)
+	}
+	defer func() {
+		_ = tx1.Rollback(ctx)
+	}()
+
+	if _, err := tx1.Exec(ctx, `SELECT pg_advisory_xact_lock(hashtextextended($1, 0))`, key); err != nil {
+		t.Fatalf("acquire advisory lock in tx1: %v", err)
+	}
+
+	type result struct {
+		res *service.BookAppointmentResult
+		err error
+	}
+	done := make(chan result, 1)
+	go func() {
+		res, err := svc.BookAppointment(ctx, service.BookAppointmentCommand{
+			WorkshopID:     wID,
+			VehicleID:      vID,
+			ServiceTypeID:  stID,
+			StartTime:      start,
+			IdempotencyKey: key,
+		})
+		done <- result{res: res, err: err}
+	}()
+
+	select {
+	case out := <-done:
+		t.Fatalf("expected concurrent same-key booking to wait for advisory lock, finished early: res=%+v err=%v", out.res, out.err)
+	case <-time.After(100 * time.Millisecond):
+	}
+
+	committedID := domain.NewID()
+	if _, err := tx1.Exec(ctx, `
+		INSERT INTO appointments (
+			id, workshop_id, customer_id, vehicle_id, service_type_id,
+			service_bay_id, technician_id, start_time, end_time, status,
+			idempotency_key, request_hash
+		) VALUES (
+			$1, $2, $3, $4, $5,
+			$6, $7, $8, $9, 'CONFIRMED',
+			$10, $11
+		)`,
+		committedID,
+		wID,
+		mustID(t, aliceCustomerID),
+		vID,
+		stID,
+		mustID(t, "44444444-4444-4444-4444-444444444443"),
+		mustID(t, londonPriyaID),
+		start,
+		end,
+		key,
+		reqHash,
+	); err != nil {
+		t.Fatalf("insert in tx1: %v", err)
+	}
+	if err := tx1.Commit(ctx); err != nil {
+		t.Fatalf("commit tx1: %v", err)
+	}
+
+	select {
+	case out := <-done:
+		if out.err != nil {
+			t.Fatalf("expected clean idempotent replay after lock release, got err=%v", out.err)
+		}
+		if !out.res.Replayed || out.res.Appointment.ID != committedID {
+			t.Fatalf("expected Replayed=true with ID %v, got replayed=%v id=%v", committedID, out.res.Replayed, out.res.Appointment.ID)
+		}
+	case <-time.After(5 * time.Second):
+		t.Fatal("timed out waiting for serialized booking to replay")
+	}
+
+	var stored int
+	if err := pool.QueryRow(ctx, "SELECT count(*) FROM appointments").Scan(&stored); err != nil {
+		t.Fatalf("count appointments: %v", err)
+	}
+	if stored != 1 {
+		t.Fatalf("expected 1 appointment stored, got %d", stored)
 	}
 }

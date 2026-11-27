@@ -195,7 +195,8 @@ Concurrent requests can select the same resources before either commits. Postgre
    - `appointments` has a partial unique index: `CREATE UNIQUE INDEX uq_appointments_idempotency_key ON appointments (idempotency_key) WHERE idempotency_key IS NOT NULL`.
    - When `Idempotency-Key` is provided, compute `request_hash = SHA256(workshop_id + "|" + vehicle_id + "|" + service_type_id + "|" + start_time.UTC().Format(time.RFC3339Nano))` and look up the key on the primary before validating a new booking or selecting resources.
    - When a key is found, return `200 OK` with the existing `AppointmentDetail` and `X-Idempotency-Replayed: true` if the hash matches. A different hash returns `409 IDEMPOTENCY_KEY_MISMATCH`.
-   - If the initial lookup misses, attempt the booking. For a request with a key, look up the key again on the primary after the allocation transaction closes if it ended with `23505` on `uq_appointments_idempotency_key`, a bay, technician, or vehicle conflict, or retry exhaustion. A matching record may have committed since the first lookup, including when allocation ended before `INSERT`.
+   - If the initial lookup misses, attempt the booking. Inside `AllocateAndCreate` (when `Idempotency-Key` is provided), immediately after `BEGIN READ COMMITTED` and **before** selecting a service bay or technician, acquire a transaction-scoped per-key lock via `SELECT pg_advisory_xact_lock(hashtextextended($1, 0))` and recheck `appointments` for `idempotency_key`. This serializes concurrent same-key retries cleanly without blocking distinct keys and short-circuits immediately to primary replay/mismatch if an earlier holder committed.
+   - For a request with a key, look up the key again on the primary after the allocation transaction closes if it ended with `23505` on `uq_appointments_idempotency_key` (or pre-allocation lock-protected `ErrIdempotencyKeyDuplicate`), a bay, technician, or vehicle conflict, or retry exhaustion. A matching record may have committed since the first lookup, including when allocation ended before `INSERT`.
    - Apply the same hash comparison to a record found in the second lookup. If the key is still absent, return the original booking conflict or `BOOKING_BUSY`. A key-specific `23505` with no stored record maps to `500 INTERNAL_ERROR`.
 
 Verify replay with two same-key requests where the second request initially finds no key, the first request commits, and the second request then finds the slot full. Expect `201` and `200` with the same appointment ID and exactly one stored appointment. Verify that a deadlock retries in a fresh transaction and that three retryable failures return `503 BOOKING_BUSY` when no committed record can be replayed.
@@ -235,6 +236,9 @@ sequenceDiagram
             S->>R: AllocateAndCreate(workshop, vehicle, serviceType, slot, key, hash)
             loop Up to 3 attempts, repeat only on retryable transaction error
                 R->>DB: BEGIN READ COMMITTED
+                opt Idempotency-Key present
+                    R->>DB: pg_advisory_xact_lock(key) + check idempotency_key exists
+                end
                 R->>DB: Find free bay and qualified technician for the entire time slot
                 opt Eligible pair found
                     R->>DB: INSERT INTO appointments

@@ -78,7 +78,8 @@ scripts/                      # Demo & verification scripts
 - **Idempotency-Key Handling:**
   - Compute `request_hash = SHA256(workshop_id + "|" + vehicle_id + "|" + service_type_id + "|" + start_time.UTC().Format(time.RFC3339Nano))`.
   - Look up `Idempotency-Key` on the primary before context/allocation.
-  - If an initial lookup misses and allocation ends with `23505` (`uq_appointments_idempotency_key`), a bay/technician/vehicle conflict, or retry exhaustion, recheck `Idempotency-Key` on the primary after the transaction closes.
+  - Inside `AllocateAndCreate`, when `Idempotency-Key` is present, acquire `pg_advisory_xact_lock(hashtextextended($1, 0))` right after `BEGIN READ COMMITTED` and recheck `appointments` for the key before selecting a bay or technician (short-circuiting to `ErrIdempotencyKeyDuplicate` if already committed), while keeping `uq_appointments_idempotency_key` intact.
+  - If an initial lookup misses and allocation ends with `23505` / `ErrIdempotencyKeyDuplicate` (`uq_appointments_idempotency_key`), a bay/technician/vehicle conflict, or retry exhaustion, recheck `Idempotency-Key` on the primary after the transaction closes.
   - Matching `request_hash` returns `200 OK` with `X-Idempotency-Replayed: true`; mismatched `request_hash` returns `409 IDEMPOTENCY_KEY_MISMATCH`; a key-specific `23505` with no stored record maps to `500 INTERNAL_ERROR`.
 
 ---

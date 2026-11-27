@@ -200,6 +200,20 @@ func (r *Repository) AllocateAndCreate(ctx context.Context, params service.Alloc
 			_ = tx.Rollback(ctx)
 		}()
 
+		if params.IdempotencyKey != "" {
+			if _, err := tx.Exec(ctx, `SELECT pg_advisory_xact_lock(hashtextextended($1, 0))`, params.IdempotencyKey); err != nil {
+				return nil, fmt.Errorf("acquire idempotency advisory lock: %w", err)
+			}
+
+			var keyExists bool
+			if err := tx.QueryRow(ctx, `SELECT EXISTS (SELECT 1 FROM appointments WHERE idempotency_key = $1)`, params.IdempotencyKey).Scan(&keyExists); err != nil {
+				return nil, fmt.Errorf("check idempotency key after lock: %w", err)
+			}
+			if keyExists {
+				return nil, fmt.Errorf("%w: committed before resource allocation", domain.ErrIdempotencyKeyDuplicate)
+			}
+		}
+
 		bay, err := selectAvailableBay(ctx, tx, params, dayStartUTC, dayEndUTC)
 		if err != nil {
 			return nil, err
