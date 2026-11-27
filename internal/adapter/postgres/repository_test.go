@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"os"
+	"strings"
 	"sync"
 	"testing"
 	"time"
@@ -172,17 +173,25 @@ func openTestPool(t *testing.T) *pgxpool.Pool {
 		t.Skip("skipping PostgreSQL integration tests in -short mode")
 	}
 
-	dsn := os.Getenv("DATABASE_URL")
+	dsn := os.Getenv("TEST_DATABASE_URL")
 	if dsn == "" {
-		dsn = "postgres://scheduler:scheduler@localhost:5432/car_service_scheduler?sslmode=disable"
+		dsn = "postgres://scheduler:scheduler@localhost:5432/car_service_scheduler_test?sslmode=disable"
+	}
+
+	cfg, err := pgxpool.ParseConfig(dsn)
+	if err != nil {
+		t.Fatalf("pgxpool.ParseConfig: %v", err)
+	}
+	if !strings.HasSuffix(cfg.ConnConfig.Database, "_test") {
+		t.Fatalf("refusing to run destructive integration tests on non-test database %q (database name must end with _test)", cfg.ConnConfig.Database)
 	}
 
 	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
 	defer cancel()
 
-	pool, err := pgxpool.New(ctx, dsn)
+	pool, err := pgxpool.NewWithConfig(ctx, cfg)
 	if err != nil {
-		t.Fatalf("pgxpool.New: %v", err)
+		t.Fatalf("pgxpool.NewWithConfig: %v", err)
 	}
 	if err := pool.Ping(ctx); err != nil {
 		pool.Close()
