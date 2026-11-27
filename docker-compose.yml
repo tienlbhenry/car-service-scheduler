@@ -6,7 +6,7 @@ services:
       POSTGRES_PASSWORD: scheduler
       POSTGRES_DB: car_service_scheduler
     ports:
-      - "5432:5432"
+      - "127.0.0.1:5432:5432"
     volumes:
       - pgdata:/var/lib/postgresql/data
       - ./migrations/001_init.sql:/docker-entrypoint-initdb.d/001_init.sql:ro
@@ -27,7 +27,7 @@ services:
       DATABASE_URL: "postgres://scheduler:scheduler@db:5432/car_service_scheduler?sslmode=disable"
       LOG_LEVEL: "info"
     ports:
-      - "8080:8080"
+      - "127.0.0.1:8080:8080"
 
 volumes:
   pgdata:

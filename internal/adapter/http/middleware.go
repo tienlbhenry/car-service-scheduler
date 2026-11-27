@@ -114,8 +114,9 @@ func (h *Handler) withObservability(next http.Handler) http.Handler {
 		next.ServeHTTP(rec, r)
 
 		duration := time.Since(start)
+		methodLabel := normalizedHTTPMethod(r.Method)
 		pathLabel := normalizedRoutePattern(r)
-		h.metrics.RecordHTTPRequest(r.Method, pathLabel, rec.status, duration)
+		h.metrics.RecordHTTPRequest(methodLabel, pathLabel, rec.status, duration)
 
 		meta := getRequestMeta(r.Context())
 		outcome := meta.Outcome
@@ -129,7 +130,7 @@ func (h *Handler) withObservability(next http.Handler) http.Handler {
 
 		h.logger.InfoContext(r.Context(), "http request",
 			slog.String("request_id", meta.RequestID),
-			slog.String("method", r.Method),
+			slog.String("method", methodLabel),
 			slog.String("path", pathLabel),
 			slog.Int("status", rec.status),
 			slog.Float64("latency_ms", float64(duration.Microseconds())/1000.0),
@@ -138,6 +139,16 @@ func (h *Handler) withObservability(next http.Handler) http.Handler {
 			slog.String("outcome", outcome),
 		)
 	})
+}
+
+func normalizedHTTPMethod(method string) string {
+	switch method {
+	case http.MethodGet, http.MethodPost, http.MethodPut, http.MethodPatch,
+		http.MethodDelete, http.MethodHead, http.MethodOptions:
+		return method
+	default:
+		return "OTHER"
+	}
 }
 
 func normalizedRoutePattern(r *http.Request) string {

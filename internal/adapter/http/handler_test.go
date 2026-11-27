@@ -563,4 +563,24 @@ func TestRegression_AuditHardening(t *testing.T) {
 			t.Fatalf("expected sub-second RFC3339Nano timestamps, got %s", rec.Body.String())
 		}
 	})
+
+	t.Run("non-standard HTTP method is normalized to OTHER in metrics", func(t *testing.T) {
+		h := httpadapter.NewHandler(&fakeScheduler{}, slog.New(slog.NewJSONHandler(&bytes.Buffer{}, nil)), httpadapter.NewMetrics()).Routes()
+
+		rec := httptest.NewRecorder()
+		h.ServeHTTP(rec, httptest.NewRequest("CUSTOM_METHOD_999", "/api/v1/appointments", nil))
+		if rec.Code != http.StatusMethodNotAllowed {
+			t.Fatalf("expected 405, got %d", rec.Code)
+		}
+
+		metricsRec := httptest.NewRecorder()
+		h.ServeHTTP(metricsRec, httptest.NewRequest(http.MethodGet, "/metrics", nil))
+		body := metricsRec.Body.String()
+		if strings.Contains(body, "CUSTOM_METHOD_999") {
+			t.Fatalf("metrics leaked arbitrary HTTP method: %s", body)
+		}
+		if !strings.Contains(body, `method="OTHER"`) {
+			t.Fatalf("expected method=\"OTHER\" in metrics:\n%s", body)
+		}
+	})
 }
