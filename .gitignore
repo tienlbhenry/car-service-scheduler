@@ -1,3 +1,8 @@
 skills/system/
 /Keyloop Coding Challange.pdf
 .idea
+bin/
+*.test
+coverage.out
+.DS_Store
+.env

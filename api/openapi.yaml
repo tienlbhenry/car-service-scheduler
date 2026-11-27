@@ -634,6 +634,7 @@ components:
             - START_TIME_IN_PAST
             - OUTSIDE_BUSINESS_HOURS
             - INTERNAL_ERROR
+            - BOOKING_BUSY
         message:
           type: string
         request_id:

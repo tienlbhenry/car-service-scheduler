@@ -279,7 +279,7 @@ sequenceDiagram
 
 | Technology | Choice | Justification |
 |---|---|---|
-| **Language** | Go 1.23+ | Strong static typing, fast compilation, lightweight goroutines for true concurrent booking stress tests (`go test -race`), and first-class standard library support. |
+| **Language** | Go 1.27+ | Strong static typing, fast compilation, lightweight goroutines for true concurrent booking stress tests (`go test -race`), and first-class standard library support. |
 | **HTTP Router & Logging** | `net/http` (stdlib) + `log/slog` | Go 1.22+ method/path routing (`POST /api/v1/appointments`, `GET /api/v1/appointments/{id}`) removes third-party router bloat; `log/slog` delivers zero-dependency structured JSON logs. |
 | **PostgreSQL Driver** | `github.com/jackc/pgx/v5` | High-performance native PostgreSQL driver, `pgxpool` connection pooling, clean access to `pgconn.PgError` SQLSTATE codes (`23P01`, `23505`, `40P01`), and zero ORM magic hiding transaction boundaries. |
 | **Database** | PostgreSQL 16 (`btree_gist` + `TSTZRANGE`) | Enforces non-overlapping intervals across Bay, Technician, and Vehicle directly in the storage engine, eliminating TOCTOU race conditions even across multiple API replicas. |
