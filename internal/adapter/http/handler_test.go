@@ -583,4 +583,20 @@ func TestRegression_AuditHardening(t *testing.T) {
 			t.Fatalf("expected method=\"OTHER\" in metrics:\n%s", body)
 		}
 	})
+
+	t.Run("malformed percent-encoding in list query returns 400", func(t *testing.T) {
+		h := httpadapter.NewHandler(&fakeScheduler{}, slog.New(slog.NewJSONHandler(&bytes.Buffer{}, nil)), httpadapter.NewMetrics()).Routes()
+
+		req := httptest.NewRequest(http.MethodGet, "/api/v1/appointments", nil)
+		req.URL.RawQuery = "workshop_id=%ZZ"
+		rec := httptest.NewRecorder()
+		h.ServeHTTP(rec, req)
+
+		if rec.Code != http.StatusBadRequest {
+			t.Fatalf("expected 400 for malformed query encoding, got %d (body: %s)", rec.Code, rec.Body.String())
+		}
+		if !strings.Contains(rec.Body.String(), "VALIDATION_ERROR") {
+			t.Fatalf("expected VALIDATION_ERROR in response, got %s", rec.Body.String())
+		}
+	})
 }

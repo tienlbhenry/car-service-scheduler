@@ -628,3 +628,105 @@ func TestRepository_IdempotencyKeyAdvisoryLockSerialization(t *testing.T) {
 		t.Fatalf("expected 1 appointment stored, got %d", stored)
 	}
 }
+
+func TestRepository_ExclusionConstraintsEnforcedAtDBLevel(t *testing.T) {
+	pool := openTestPool(t)
+	ctx := context.Background()
+
+	baseStart := time.Date(2027, 6, 19, 9, 0, 0, 0, time.UTC)
+	baseEnd := baseStart.Add(60 * time.Minute)
+
+	insertAppt := func(customerID, vehicleID, bayID, techID string, start, end time.Time) error {
+		_, err := pool.Exec(ctx, `
+			INSERT INTO appointments (
+				id, workshop_id, customer_id, vehicle_id, service_type_id,
+				service_bay_id, technician_id, start_time, end_time, status
+			) VALUES (
+				$1, $2, $3, $4, $5,
+				$6, $7, $8, $9, 'CONFIRMED'
+			)`,
+			domain.NewID(),
+			mustID(t, londonWorkshopID),
+			mustID(t, customerID),
+			mustID(t, vehicleID),
+			mustID(t, oilChangeTypeID),
+			mustID(t, bayID),
+			mustID(t, techID),
+			start,
+			end,
+		)
+		return err
+	}
+
+	if err := insertAppt(aliceCustomerID, golfVehicleID, londonStdBay1ID, londonDanielID, baseStart, baseEnd); err != nil {
+		t.Fatalf("insert baseline appointment: %v", err)
+	}
+
+	overlapStart := baseStart.Add(30 * time.Minute)
+	overlapEnd := baseEnd.Add(30 * time.Minute)
+	const marcusCustomerID = "aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaa2"
+
+	tests := []struct {
+		name           string
+		customerID     string
+		vehicleID      string
+		bayID          string
+		techID         string
+		wantConstraint string
+		wantDomainErr  error
+		wantRetryable  bool
+	}{
+		{
+			name:           "technician overlap rejected by appointments_no_technician_overlap",
+			customerID:     marcusCustomerID,
+			vehicleID:      bmwVehicleID,
+			bayID:          londonStdBay2ID,
+			techID:         londonDanielID,
+			wantConstraint: "appointments_no_technician_overlap",
+			wantDomainErr:  domain.ErrNoQualifiedTechnician,
+			wantRetryable:  true,
+		},
+		{
+			name:           "bay overlap rejected by appointments_no_bay_overlap",
+			customerID:     marcusCustomerID,
+			vehicleID:      bmwVehicleID,
+			bayID:          londonStdBay1ID,
+			techID:         londonPriyaID,
+			wantConstraint: "appointments_no_bay_overlap",
+			wantDomainErr:  domain.ErrNoAvailableBay,
+			wantRetryable:  true,
+		},
+		{
+			name:           "vehicle overlap rejected by appointments_no_vehicle_overlap",
+			customerID:     aliceCustomerID,
+			vehicleID:      golfVehicleID,
+			bayID:          londonStdBay2ID,
+			techID:         londonPriyaID,
+			wantConstraint: "appointments_no_vehicle_overlap",
+			wantDomainErr:  domain.ErrVehicleConflict,
+			wantRetryable:  false,
+		},
+	}
+
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			err := insertAppt(tc.customerID, tc.vehicleID, tc.bayID, tc.techID, overlapStart, overlapEnd)
+			if err == nil {
+				t.Fatalf("expected PostgreSQL exclusion violation %s, got nil", tc.wantConstraint)
+			}
+
+			var pgErr *pgconn.PgError
+			if !errors.As(err, &pgErr) {
+				t.Fatalf("expected *pgconn.PgError, got %T (%v)", err, err)
+			}
+			if pgErr.Code != "23P01" || pgErr.ConstraintName != tc.wantConstraint {
+				t.Fatalf("expected 23P01 on %s, got code=%s constraint=%s", tc.wantConstraint, pgErr.Code, pgErr.ConstraintName)
+			}
+
+			mapped, retryable := postgres.MapPgError(err)
+			if !errors.Is(mapped, tc.wantDomainErr) || retryable != tc.wantRetryable {
+				t.Fatalf("expected (%v, %v), got (%v, %v)", tc.wantDomainErr, tc.wantRetryable, mapped, retryable)
+			}
+		})
+	}
+}

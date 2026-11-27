@@ -4,6 +4,7 @@ import (
 	"context"
 	"log/slog"
 	"net/http"
+	"net/url"
 	"strconv"
 	"strings"
 	"time"
@@ -151,7 +152,12 @@ func (h *Handler) getAppointmentByID(w http.ResponseWriter, r *http.Request) {
 
 func (h *Handler) listAppointments(w http.ResponseWriter, r *http.Request) {
 	meta := getRequestMeta(r.Context())
-	q := r.URL.Query()
+	q, err := url.ParseQuery(r.URL.RawQuery)
+	if err != nil {
+		meta.Outcome = "validation_error"
+		writeErrorJSON(w, http.StatusBadRequest, "VALIDATION_ERROR", "invalid query string encoding", meta.RequestID)
+		return
+	}
 
 	var filter service.ListAppointmentsFilter
 
