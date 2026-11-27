@@ -599,4 +599,33 @@ func TestRegression_AuditHardening(t *testing.T) {
 			t.Fatalf("expected VALIDATION_ERROR in response, got %s", rec.Body.String())
 		}
 	})
+
+	t.Run("JSON responses include nosniff and no-store security headers", func(t *testing.T) {
+		h := httpadapter.NewHandler(&fakeScheduler{}, slog.New(slog.NewJSONHandler(&bytes.Buffer{}, nil)), httpadapter.NewMetrics()).Routes()
+
+		rec := httptest.NewRecorder()
+		h.ServeHTTP(rec, httptest.NewRequest(http.MethodGet, "/health", nil))
+		if rec.Code != http.StatusOK {
+			t.Fatalf("expected 200, got %d", rec.Code)
+		}
+		if got := rec.Header().Get("X-Content-Type-Options"); got != "nosniff" {
+			t.Fatalf("expected X-Content-Type-Options=nosniff, got %q", got)
+		}
+		if got := rec.Header().Get("Cache-Control"); got != "no-store" {
+			t.Fatalf("expected Cache-Control=no-store, got %q", got)
+		}
+	})
+
+	t.Run("duplicate query parameters in list request return 400", func(t *testing.T) {
+		h := httpadapter.NewHandler(&fakeScheduler{}, slog.New(slog.NewJSONHandler(&bytes.Buffer{}, nil)), httpadapter.NewMetrics()).Routes()
+
+		rec := httptest.NewRecorder()
+		h.ServeHTTP(rec, httptest.NewRequest(http.MethodGet, "/api/v1/appointments?workshop_id=11111111-1111-1111-1111-111111111111&workshop_id=11111111-1111-1111-1111-111111111112", nil))
+		if rec.Code != http.StatusBadRequest {
+			t.Fatalf("expected 400 for duplicate workshop_id, got %d (body: %s)", rec.Code, rec.Body.String())
+		}
+		if !strings.Contains(rec.Body.String(), "VALIDATION_ERROR") {
+			t.Fatalf("expected VALIDATION_ERROR in response, got %s", rec.Body.String())
+		}
+	})
 }

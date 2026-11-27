@@ -42,7 +42,7 @@ func run(logger *slog.Logger) error {
 
 	poolCfg, err := pgxpool.ParseConfig(databaseURL)
 	if err != nil {
-		return fmt.Errorf("parse database config: %w", err)
+		return errors.New("parse database config: invalid DATABASE_URL format")
 	}
 	poolCfg.MaxConns = 25
 	poolCfg.MinConns = 2

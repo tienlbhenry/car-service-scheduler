@@ -2,6 +2,7 @@ package http
 
 import (
 	"context"
+	"errors"
 	"log/slog"
 	"net/http"
 	"net/url"
@@ -161,8 +162,12 @@ func (h *Handler) listAppointments(w http.ResponseWriter, r *http.Request) {
 
 	var filter service.ListAppointmentsFilter
 
-	if q.Has("workshop_id") {
-		id, err := domain.ParseID(q.Get("workshop_id"))
+	if raw, ok, err := singleQueryParam(q, "workshop_id"); err != nil {
+		meta.Outcome = "validation_error"
+		writeErrorJSON(w, http.StatusBadRequest, "VALIDATION_ERROR", err.Error(), meta.RequestID)
+		return
+	} else if ok {
+		id, err := domain.ParseID(raw)
 		if err != nil {
 			meta.Outcome = "validation_error"
 			writeErrorJSON(w, http.StatusBadRequest, "VALIDATION_ERROR", "workshop_id must be a valid UUID", meta.RequestID)
@@ -172,8 +177,12 @@ func (h *Handler) listAppointments(w http.ResponseWriter, r *http.Request) {
 		meta.WorkshopID = id.String()
 	}
 
-	if q.Has("vehicle_id") {
-		id, err := domain.ParseID(q.Get("vehicle_id"))
+	if raw, ok, err := singleQueryParam(q, "vehicle_id"); err != nil {
+		meta.Outcome = "validation_error"
+		writeErrorJSON(w, http.StatusBadRequest, "VALIDATION_ERROR", err.Error(), meta.RequestID)
+		return
+	} else if ok {
+		id, err := domain.ParseID(raw)
 		if err != nil {
 			meta.Outcome = "validation_error"
 			writeErrorJSON(w, http.StatusBadRequest, "VALIDATION_ERROR", "vehicle_id must be a valid UUID", meta.RequestID)
@@ -182,8 +191,11 @@ func (h *Handler) listAppointments(w http.ResponseWriter, r *http.Request) {
 		filter.VehicleID = &id
 	}
 
-	if q.Has("date") {
-		raw := q.Get("date")
+	if raw, ok, err := singleQueryParam(q, "date"); err != nil {
+		meta.Outcome = "validation_error"
+		writeErrorJSON(w, http.StatusBadRequest, "VALIDATION_ERROR", err.Error(), meta.RequestID)
+		return
+	} else if ok {
 		if _, err := time.Parse(time.DateOnly, raw); err != nil {
 			meta.Outcome = "validation_error"
 			writeErrorJSON(w, http.StatusBadRequest, "VALIDATION_ERROR", "date must be in YYYY-MM-DD format", meta.RequestID)
@@ -193,8 +205,12 @@ func (h *Handler) listAppointments(w http.ResponseWriter, r *http.Request) {
 	}
 
 	filter.Limit = 20
-	if q.Has("limit") {
-		limit, err := strconv.Atoi(q.Get("limit"))
+	if raw, ok, err := singleQueryParam(q, "limit"); err != nil {
+		meta.Outcome = "validation_error"
+		writeErrorJSON(w, http.StatusBadRequest, "VALIDATION_ERROR", err.Error(), meta.RequestID)
+		return
+	} else if ok {
+		limit, err := strconv.Atoi(raw)
 		if err != nil || limit < 1 || limit > 100 {
 			meta.Outcome = "validation_error"
 			writeErrorJSON(w, http.StatusBadRequest, "VALIDATION_ERROR", "limit must be between 1 and 100", meta.RequestID)
@@ -203,8 +219,12 @@ func (h *Handler) listAppointments(w http.ResponseWriter, r *http.Request) {
 		filter.Limit = limit
 	}
 
-	if q.Has("offset") {
-		offset, err := strconv.Atoi(q.Get("offset"))
+	if raw, ok, err := singleQueryParam(q, "offset"); err != nil {
+		meta.Outcome = "validation_error"
+		writeErrorJSON(w, http.StatusBadRequest, "VALIDATION_ERROR", err.Error(), meta.RequestID)
+		return
+	} else if ok {
+		offset, err := strconv.Atoi(raw)
 		if err != nil || offset < 0 {
 			meta.Outcome = "validation_error"
 			writeErrorJSON(w, http.StatusBadRequest, "VALIDATION_ERROR", "offset must be a non-negative integer", meta.RequestID)
@@ -250,4 +270,15 @@ func (h *Handler) listAppointments(w http.ResponseWriter, r *http.Request) {
 func (h *Handler) recordBookingFailure(meta *requestMeta, outcome string) {
 	meta.Outcome = outcome
 	h.metrics.RecordBookingOutcome(outcome)
+}
+
+func singleQueryParam(q url.Values, name string) (string, bool, error) {
+	vals, ok := q[name]
+	if !ok {
+		return "", false, nil
+	}
+	if len(vals) > 1 {
+		return "", true, errors.New("only one " + name + " query parameter is allowed")
+	}
+	return vals[0], true, nil
 }
