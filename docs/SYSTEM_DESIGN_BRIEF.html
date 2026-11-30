@@ -1,0 +1,669 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="description" content="A brief system design for the Unified Service Scheduler assessment.">
+  <title>The Unified Service Scheduler | System Design Brief</title>
+  <style>
+    :root {
+      color-scheme: light;
+      --canvas: #edf2f1;
+      --paper: #fff;
+      --ink: #182826;
+      --muted: #465957;
+      --accent: #1d6258;
+      --rule: #cbd8d5;
+      --tint: #eff5f3;
+      --display: Georgia, "Times New Roman", serif;
+    }
+
+    * {
+      box-sizing: border-box;
+    }
+
+    body {
+      margin: 0;
+      padding: 2rem 1rem 3rem;
+      background: var(--canvas);
+      color: var(--ink);
+      font: 1rem/1.55 system-ui, sans-serif;
+    }
+
+    h1, h2, p, figure, ol {
+      margin: 0;
+    }
+
+    .brief {
+      max-width: 60rem;
+      margin-inline: auto;
+      padding: 2rem clamp(1.25rem, 5vw, 3.25rem) 2.25rem;
+      border-top: 4px solid var(--accent);
+      background: var(--paper);
+      box-shadow: 0 10px 34px rgb(24 40 38 / 7%);
+    }
+
+    .document-meta {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      flex-wrap: wrap;
+      gap: 0.6rem 1.5rem;
+      margin-bottom: 1.25rem;
+    }
+
+    .document-label {
+      color: var(--accent);
+      font-size: 0.79rem;
+      font-weight: 700;
+      letter-spacing: 0.045em;
+    }
+
+    .print-button {
+      padding: 0.45rem 0.8rem;
+      border: 1px solid var(--rule);
+      border-radius: 4px;
+      background: var(--paper);
+      color: var(--accent);
+      font: inherit;
+      font-size: 0.82rem;
+      font-weight: 650;
+      cursor: pointer;
+    }
+
+    .print-button:hover {
+      background: var(--tint);
+    }
+
+    .print-button:focus-visible {
+      outline: 2px solid var(--accent);
+      outline-offset: 3px;
+    }
+
+    h1 {
+      font: 400 clamp(2.35rem, 5.6vw, 3.45rem)/1.06 var(--display);
+      letter-spacing: -0.035em;
+      text-wrap: balance;
+    }
+
+    .intro {
+      max-width: 64ch;
+      margin-top: 0.9rem;
+      color: var(--muted);
+      font-size: 1.06rem;
+      text-wrap: pretty;
+    }
+
+    .brief > section {
+      margin-top: 1.8rem;
+    }
+
+    h2 {
+      margin-bottom: 0.7rem;
+      font: 400 1.62rem/1.2 var(--display);
+      letter-spacing: -0.02em;
+    }
+
+    .doc-table {
+      width: 100%;
+      border-collapse: collapse;
+      font-size: 0.9rem;
+      line-height: 1.45;
+    }
+
+    .doc-table th, .doc-table td {
+      padding: 0.65rem 0.875rem;
+      border-bottom: 1px solid var(--rule);
+      text-align: left;
+      vertical-align: top;
+    }
+
+    .doc-table thead {
+      background: var(--tint);
+      color: var(--accent);
+    }
+
+    .summary thead th:first-child {
+      width: 19%;
+    }
+
+    .summary thead th:nth-child(2) {
+      width: 40%;
+    }
+
+    .api-table thead th:first-child {
+      width: 41%;
+    }
+
+    .audit-table thead th:first-child {
+      width: 19%;
+    }
+
+    .audit-table thead th:nth-child(2) {
+      width: 35%;
+    }
+
+    .future-table thead th:first-child {
+      width: 25%;
+    }
+
+    .doc-table tbody th {
+      font-weight: 700;
+    }
+
+    .doc-table td {
+      color: var(--muted);
+    }
+
+    .doc-table strong {
+      color: var(--ink);
+    }
+
+    code {
+      font: 0.93em ui-monospace, Menlo, Consolas, monospace;
+      overflow-wrap: anywhere;
+    }
+
+    .method {
+      color: var(--accent);
+      font-weight: 700;
+    }
+
+    .architecture-note {
+      margin-bottom: 0.65rem;
+    }
+
+    figcaption {
+      margin-bottom: 0.65rem;
+      color: var(--muted);
+      font-size: 0.91rem;
+    }
+
+    .booking-flow {
+      display: grid;
+      grid-template-columns: repeat(5, minmax(0, 1fr));
+      padding: 0;
+      border-block: 1px solid var(--rule);
+      list-style: none;
+    }
+
+    .booking-flow li {
+      position: relative;
+      padding: 0.8rem 1.15rem 0.85rem 0.8rem;
+    }
+
+    .booking-flow li + li {
+      border-left: 1px solid var(--rule);
+    }
+
+    .booking-flow h3 {
+      margin: 0 0 0.25rem;
+      color: var(--accent);
+      font-size: 0.89rem;
+      font-weight: 700;
+      line-height: 1.3;
+    }
+
+    .booking-flow p, .architecture-note, .engineering p {
+      color: var(--muted);
+      font-size: 0.9rem;
+      line-height: 1.5;
+    }
+
+    .flow-arrow {
+      position: absolute;
+      top: 0.7rem;
+      right: -0.55rem;
+      z-index: 1;
+      background: var(--paper);
+      color: var(--accent);
+      font-size: 0.94rem;
+      line-height: 1.25;
+    }
+
+    .engineering {
+      padding-top: 1.4rem;
+      border-top: 2px solid var(--accent);
+    }
+
+    .engineering > section + section {
+      margin-top: 1.35rem;
+    }
+
+    .engineering h3 {
+      margin: 0 0 0.5rem;
+      font: 400 1.2rem/1.25 var(--display);
+    }
+
+    .workflow {
+      display: grid;
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+      gap: 0.85rem 2rem;
+      padding-inline-start: 1.4rem;
+      font-size: 0.9rem;
+    }
+
+    .workflow li::marker {
+      color: var(--accent);
+      font-weight: 700;
+    }
+
+    .workflow p {
+      margin-top: 0.16rem;
+    }
+
+    .references {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 0.3rem 1.2rem;
+      margin: 1.45rem 0 0;
+      padding: 0.8rem 0 0;
+      border-top: 1px solid var(--rule);
+      color: var(--muted);
+      font-size: 0.79rem;
+      list-style: none;
+    }
+
+    @media screen and (max-width: 46rem) {
+      body {
+        padding: 0;
+      }
+
+      .brief {
+        box-shadow: none;
+      }
+
+      .doc-table, .doc-table tbody, .doc-table tr, .doc-table tbody th, .doc-table td {
+        display: block;
+      }
+
+      .doc-table thead {
+        position: absolute;
+        width: 1px;
+        height: 1px;
+        overflow: hidden;
+        clip-path: inset(50%);
+        white-space: nowrap;
+      }
+
+      .doc-table tbody tr {
+        padding: 0.8rem 0;
+        border-top: 1px solid var(--rule);
+      }
+
+      .doc-table tbody tr:last-child {
+        border-bottom: 1px solid var(--rule);
+      }
+
+      .doc-table tbody th, .doc-table td {
+        padding: 0;
+        border: 0;
+      }
+
+      .doc-table tbody th {
+        margin-bottom: 0.2rem;
+        color: var(--accent);
+      }
+
+      .doc-table td + td {
+        margin-top: 0.25rem;
+      }
+
+      .booking-flow, .workflow {
+        grid-template-columns: minmax(0, 1fr);
+      }
+
+      .booking-flow li {
+        padding-inline: 0;
+      }
+
+      .booking-flow li + li {
+        border-left: 0;
+        border-top: 1px solid var(--rule);
+      }
+
+      .flow-arrow {
+        display: none;
+      }
+    }
+
+    @page {
+      size: A4;
+      margin: 12mm;
+    }
+
+    @media print {
+      body {
+        padding: 0;
+        background: var(--paper);
+        print-color-adjust: exact;
+        -webkit-print-color-adjust: exact;
+      }
+
+      .brief {
+        max-width: none;
+        padding: 3mm 0 0;
+        border-top-width: 2pt;
+        box-shadow: none;
+      }
+
+      .document-meta {
+        margin-bottom: 2.5mm;
+      }
+
+      .print-button {
+        display: none;
+      }
+
+      h1 {
+        font-size: 30pt;
+      }
+
+      h2 {
+        margin-bottom: 1.9mm;
+        font-size: 14.5pt;
+        break-after: avoid;
+      }
+
+      .intro {
+        max-width: 73ch;
+        margin-top: 2.5mm;
+        font-size: 11pt;
+        line-height: 1.4;
+      }
+
+      .brief > section {
+        margin-top: 3.8mm;
+      }
+
+      .doc-table, figcaption, .booking-flow h3, .booking-flow p,
+      .architecture-note, .engineering p, .workflow {
+        font-size: 9.6pt;
+        line-height: 1.36;
+      }
+
+      .doc-table th, .doc-table td {
+        padding: 1.5mm 2.6mm;
+      }
+
+      .api-table th, .api-table td,
+      .future-table th, .future-table td {
+        padding-block: 1.1mm;
+      }
+
+      .doc-table tr, .api-table, .future-table, figure, .workflow li, .references {
+        break-inside: avoid;
+      }
+
+      .architecture-note, figcaption {
+        margin-bottom: 1.8mm;
+      }
+
+      .booking-flow li {
+        padding: 2mm 2.8mm;
+      }
+
+      .brief > .engineering {
+        margin-top: 0;
+        padding-top: 3mm;
+        break-before: page;
+      }
+
+      .engineering > section + section {
+        margin-top: 4.5mm;
+      }
+
+      .engineering h2 {
+        margin-bottom: 3mm;
+        font-size: 23pt;
+      }
+
+      .engineering h3 {
+        font-size: 12.5pt;
+        break-after: avoid;
+      }
+
+      .workflow {
+        gap: 2.4mm 6mm;
+      }
+
+      .references {
+        margin-top: 3.4mm;
+        padding-top: 2.5mm;
+        gap: 0.8mm 3mm;
+        font-size: 8pt;
+      }
+    }
+  </style>
+</head>
+<body>
+  <main class="brief">
+    <header>
+      <div class="document-meta">
+        <p class="document-label">System design brief</p>
+        <button type="button" class="print-button" onclick="window.print()">Print / Save as PDF</button>
+      </div>
+      <h1>The Unified Service Scheduler</h1>
+      <p class="intro">A Go REST API for booking vehicle service at dealerships. It confirms an appointment when a suitable bay and a qualified technician are free for the full service.</p>
+    </header>
+
+    <section aria-labelledby="design-summary">
+      <h2 id="design-summary">Design summary</h2>
+      <table class="doc-table summary" role="table" aria-labelledby="design-summary">
+        <thead role="rowgroup">
+          <tr role="row">
+            <th scope="col" role="columnheader">Design area</th>
+            <th scope="col" role="columnheader">Approach</th>
+            <th scope="col" role="columnheader">What it means in practice</th>
+          </tr>
+        </thead>
+        <tbody role="rowgroup">
+          <tr role="row">
+            <th scope="row" role="rowheader">Booking rules</th>
+            <td role="cell">Use the exact service duration. A slot must start in the future and fit within one day's local opening hours.</td>
+            <td role="cell">If an appointment ends at 10:00, the next one can start at 10:00.</td>
+          </tr>
+          <tr role="row">
+            <th scope="row" role="rowheader">Concurrent bookings</th>
+            <td role="cell">PostgreSQL 16 uses exclusion constraints to prevent confirmed bookings from overlapping for any bay, technician or vehicle.</td>
+            <td role="cell">Only one booking can use a bay at a time. A test checked this with <strong>15 simultaneous requests</strong> competing for one free bay.</td>
+          </tr>
+          <tr role="row">
+            <th scope="row" role="rowheader">Client retries</th>
+            <td role="cell">An optional <code>Idempotency-Key</code> and a request hash identify repeats. A database lock coordinates requests with the same key.</td>
+            <td role="cell">If a reply is lost, sending the same request and key again returns the original booking. In a test, <strong>10 identical requests</strong> all got the same booking.</td>
+          </tr>
+          <tr role="row">
+            <th scope="row" role="rowheader">Architecture</th>
+            <td role="cell">Go's standard HTTP library handles routing. The scheduling core stays independent of HTTP and SQL.</td>
+            <td role="cell">Developers can test the booking rules separately from the API and database. Docker Compose starts both for the demo.</td>
+          </tr>
+          <tr role="row">
+            <th scope="row" role="rowheader">Observability</th>
+            <td role="cell">JSON logs with request IDs, a database health check and Prometheus metrics.</td>
+            <td role="cell">A request ID helps find a failed request in the logs. Metrics show when requests slow down or fail more often.</td>
+          </tr>
+        </tbody>
+      </table>
+    </section>
+
+    <section aria-labelledby="booking-architecture">
+      <h2 id="booking-architecture">Architecture and booking flow</h2>
+      <p class="architecture-note"><strong>Hexagonal architecture (ports and adapters).</strong> One Go service owns the booking rules. The scheduling core accesses storage through a repository interface that the PostgreSQL adapter implements.</p>
+      <figure>
+        <figcaption>Example booking for a 90-minute EV battery diagnosis at the London workshop.</figcaption>
+        <ol class="booking-flow" role="list">
+          <li>
+            <h3>cURL client</h3>
+            <p>Sends the workshop, vehicle, service and 10:00 start time.</p>
+            <span class="flow-arrow" aria-hidden="true">&rarr;</span>
+          </li>
+          <li>
+            <h3>HTTP adapter</h3>
+            <p>Validates input and returns the booking result.</p>
+            <span class="flow-arrow" aria-hidden="true">&rarr;</span>
+          </li>
+          <li>
+            <h3>Scheduling core</h3>
+            <p>Gets the owner from the vehicle and checks local hours for 10:00 to 11:30.</p>
+            <span class="flow-arrow" aria-hidden="true">&rarr;</span>
+          </li>
+          <li>
+            <h3>SQL adapter (pgx)</h3>
+            <p>Assigns a free EV bay and qualified technician and saves the booking in one transaction.</p>
+            <span class="flow-arrow" aria-hidden="true">&rarr;</span>
+          </li>
+          <li>
+            <h3>PostgreSQL</h3>
+            <p>Links the confirmed booking to the customer, vehicle, bay and technician.</p>
+          </li>
+        </ol>
+      </figure>
+    </section>
+
+    <section aria-labelledby="api-overview">
+      <h2 id="api-overview">REST API</h2>
+      <table class="doc-table api-table" role="table" aria-labelledby="api-overview">
+        <thead role="rowgroup">
+          <tr role="row">
+            <th scope="col" role="columnheader">Endpoint</th>
+            <th scope="col" role="columnheader">Purpose</th>
+          </tr>
+        </thead>
+        <tbody role="rowgroup">
+          <tr role="row">
+            <th scope="row" role="rowheader"><code class="method">POST</code> <code>/api/v1/appointments</code></th>
+            <td role="cell">Confirm an appointment with support for safe retries.</td>
+          </tr>
+          <tr role="row">
+            <th scope="row" role="rowheader"><code class="method">GET</code> <code>/api/v1/appointments</code></th>
+            <td role="cell">List bookings by workshop, vehicle or date, with pagination.</td>
+          </tr>
+          <tr role="row">
+            <th scope="row" role="rowheader"><code class="method">GET</code> <code>/api/v1/appointments/{id}</code></th>
+            <td role="cell">Get one appointment by ID.</td>
+          </tr>
+          <tr role="row">
+            <th scope="row" role="rowheader"><code class="method">GET</code> <code>/health</code></th>
+            <td role="cell">Check API readiness and PostgreSQL connectivity.</td>
+          </tr>
+          <tr role="row">
+            <th scope="row" role="rowheader"><code class="method">GET</code> <code>/metrics</code></th>
+            <td role="cell">Expose Prometheus metrics for HTTP and booking outcomes.</td>
+          </tr>
+        </tbody>
+      </table>
+    </section>
+
+    <section aria-labelledby="future-evolution">
+      <h2 id="future-evolution">Production &amp; future evolution</h2>
+      <table class="doc-table future-table" role="table" aria-labelledby="future-evolution">
+        <thead role="rowgroup">
+          <tr role="row">
+            <th scope="col" role="columnheader">Area</th>
+            <th scope="col" role="columnheader">Planned approach</th>
+          </tr>
+        </thead>
+        <tbody role="rowgroup">
+          <tr role="row">
+            <th scope="row" role="rowheader">Auth &amp; workshop access</th>
+            <td role="cell">Production uses an upstream API gateway for authentication and tenant access control, keeping this service focused on core scheduling.</td>
+          </tr>
+          <tr role="row">
+            <th scope="row" role="rowheader">Message queue &amp; async events</th>
+            <td role="cell">For SMS/email notifications or DMS sync, write an event into an <code>outbox_events</code> table in the same PostgreSQL transaction as <code>appointments</code>, then have a background worker publish it to Kafka or SQS with at-least-once delivery (avoiding dual-write inconsistencies).</td>
+          </tr>
+          <tr role="row">
+            <th scope="row" role="rowheader">Read scaling</th>
+            <td role="cell">If high-traffic availability search is added later, route reads to PostgreSQL read replicas with a short-TTL Redis cache.</td>
+          </tr>
+        </tbody>
+      </table>
+    </section>
+
+    <section class="engineering" aria-labelledby="engineering">
+      <h2 id="engineering">Engineering process &amp; hardening</h2>
+      <section aria-labelledby="genai-design">
+        <h3 id="genai-design">GenAI-assisted design</h3>
+        <p>AI helped me pick the architecture and decide how to prevent double-booking. I went with a hexagonal design and put the overlap check in PostgreSQL.</p>
+      </section>
+      <section aria-labelledby="ai-workflow">
+        <h3 id="ai-workflow">AI coding workflow</h3>
+        <ol class="workflow">
+          <li>
+            <strong>Spec first</strong>
+            <p>Set the architecture, data rules and OpenAPI contract before generating application code.</p>
+          </li>
+          <li>
+            <strong>Guardrails</strong>
+            <p><code>AGENTS.md</code> sets import boundaries, requires logs to omit raw personal data and specifies the allowed API error codes.</p>
+          </li>
+          <li>
+            <strong>Database schema and interfaces</strong>
+            <p>Defined the PostgreSQL schema and booking constraints, plus the repository and clock interfaces used by the scheduling core.</p>
+          </li>
+          <li>
+            <strong>Test-first slices</strong>
+            <p>Set unit, HTTP contract and real PostgreSQL concurrency tests before each implementation slice.</p>
+          </li>
+          <li>
+            <strong>Implement</strong>
+            <p>Used AI to build the scheduling core, PostgreSQL adapter and HTTP adapter in that order. Checked each slice against its tests.</p>
+          </li>
+          <li>
+            <strong>Independent audit</strong>
+            <p>Human review covered each diff line by line. A fresh-context AI audit checked the implementation against the specs and failure cases. Verification included <code>go vet</code> and <code>go test -race</code>.</p>
+          </li>
+        </ol>
+      </section>
+      <section aria-labelledby="audit-findings">
+        <h3 id="audit-findings">Audit findings and fixes</h3>
+        <table class="doc-table audit-table" role="table" aria-labelledby="audit-findings">
+          <thead role="rowgroup">
+            <tr role="row">
+              <th scope="col" role="columnheader">Area</th>
+              <th scope="col" role="columnheader">Finding</th>
+              <th scope="col" role="columnheader">Fix</th>
+            </tr>
+          </thead>
+          <tbody role="rowgroup">
+            <tr role="row">
+              <th scope="row" role="rowheader">HTTP handler</th>
+              <td role="cell">A 480-line <code>handler.go</code> combined routing, appointment handling and response code.</td>
+              <td role="cell">Split it into files for the router, appointment handlers, request and response types, and response helpers. This makes new endpoints easier to add and review.</td>
+            </tr>
+            <tr role="row">
+              <th scope="row" role="rowheader">Concurrent retries</th>
+              <td role="cell">Matching requests could race for the last bay and return a conflict to a valid retry.</td>
+              <td role="cell">Take a PostgreSQL advisory lock for the key within the transaction. After acquiring it, check for an existing booking before allocating resources.</td>
+            </tr>
+            <tr role="row">
+              <th scope="row" role="rowheader">List consistency</th>
+              <td role="cell">A booking change between the count and page queries could make the reported total inconsistent with the page.</td>
+              <td role="cell">Run both queries in one read-only <code>REPEATABLE READ</code> transaction so they use the same snapshot.</td>
+            </tr>
+            <tr role="row">
+              <th scope="row" role="rowheader">Test database</th>
+              <td role="cell">Integration tests truncate appointments during setup and cleanup. A wrong database connection could clear application data.</td>
+              <td role="cell">Use a dedicated <code>car_service_scheduler_test</code> database and require the <code>_test</code> suffix before the suite can run.</td>
+            </tr>
+            <tr role="row">
+              <th scope="row" role="rowheader">Metrics labels</th>
+              <td role="cell">Unmatched paths and unknown HTTP methods could create too many Prometheus time series.</td>
+              <td role="cell">Map unmatched paths to <code>unmatched</code> and unknown methods to <code>OTHER</code> to keep labels bounded.</td>
+            </tr>
+          </tbody>
+        </table>
+      </section>
+    </section>
+
+    <footer>
+      <ul class="references" aria-label="Repository references" role="list">
+        <li>Full design <code>docs/SYSTEM_DESIGN.md</code></li>
+        <li>API contract <code>api/openapi.yaml</code></li>
+        <li>Demo, tests and AI collaboration <code>README.md</code></li>
+      </ul>
+    </footer>
+  </main>
+</body>
+</html>
