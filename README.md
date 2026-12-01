@@ -16,7 +16,8 @@ A concurrency-safe RESTful backend service in **Go 1.27+** and **PostgreSQL 16**
 | Document | Purpose |
 |---|---|
 | [docs/SYSTEM_DESIGN.md](docs/SYSTEM_DESIGN.md) | Full architecture, ERD, concurrency & idempotency rules, security/multi-tenancy design, and future scaling plan |
-| [docs/SYSTEM_DESIGN.html](docs/SYSTEM_DESIGN.html) | Self-contained 2-minute executive design brief (print/PDF-ready) |
+| [docs/SYSTEM_DESIGN_BRIEF.html](docs/SYSTEM_DESIGN_BRIEF.html) | Self-contained 3-page executive design brief (HTML, print-ready) |
+| [docs/SYSTEM_DESIGN_BRIEF.pdf](docs/SYSTEM_DESIGN_BRIEF.pdf) | Exported PDF version of the executive design brief |
 | [api/openapi.yaml](api/openapi.yaml) | Authoritative OpenAPI 3.0.3 contract and canonical error codes |
 | [AGENTS.md](AGENTS.md) | Repository architectural boundaries, constraints, and test-first guardrails |
 
