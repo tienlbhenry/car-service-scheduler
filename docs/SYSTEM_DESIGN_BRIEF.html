@@ -403,23 +403,24 @@
         padding: 2mm 2.8mm;
       }
 
-      .brief > .future-section {
+      .brief > .api-section {
         margin-top: 0;
         break-before: page;
       }
 
       .brief > .engineering {
-        margin-top: 6mm;
-        padding-top: 4mm;
+        margin-top: 0;
+        padding-top: 0;
+        border-top: 0;
+        break-before: page;
       }
 
       .engineering > section + section {
-        margin-top: 4.5mm;
+        margin-top: 4mm;
       }
 
       .engineering > .audit-section {
-        margin-top: 0;
-        break-before: page;
+        margin-top: 4mm;
       }
 
       .engineering h2 {
@@ -490,8 +491,8 @@
           </tr>
           <tr role="row">
             <th scope="row" role="rowheader">Observability</th>
-            <td role="cell">JSON logs with request IDs, a database health check and Prometheus metrics.</td>
-            <td role="cell">A request ID helps find a failed request in the logs. Metrics show when requests slow down or fail more often.</td>
+            <td role="cell">Structured JSON logs (<code>log/slog</code>) with request IDs, a bounded DB <code>/health</code> check, and Prometheus <code>/metrics</code>.</td>
+            <td role="cell">A request ID traces each request in the logs. Metrics show when requests slow down or fail more often.</td>
           </tr>
         </tbody>
       </table>
@@ -531,7 +532,7 @@
       </figure>
     </section>
 
-    <section aria-labelledby="api-overview">
+    <section class="api-section" aria-labelledby="api-overview">
       <h2 id="api-overview">REST API</h2>
       <table class="doc-table api-table" role="table" aria-labelledby="api-overview">
         <thead role="rowgroup">
@@ -565,6 +566,36 @@
       </table>
     </section>
 
+    <section class="tech-section" aria-labelledby="tech-choices">
+      <h2 id="tech-choices">Technology choices</h2>
+      <table class="doc-table future-table" role="table" aria-labelledby="tech-choices">
+        <thead role="rowgroup">
+          <tr role="row">
+            <th scope="col" role="columnheader">Technology</th>
+            <th scope="col" role="columnheader">Justification</th>
+          </tr>
+        </thead>
+        <tbody role="rowgroup">
+          <tr role="row">
+            <th scope="row" role="rowheader">Go 1.27+ &amp; <code>net/http</code> + <code>log/slog</code></th>
+            <td role="cell">Strong typing, lightweight goroutines for <code>go test -race</code> concurrency tests, and zero-dependency stdlib routing and structured JSON logging without framework bloat.</td>
+          </tr>
+          <tr role="row">
+            <th scope="row" role="rowheader"><code>github.com/jackc/pgx/v5</code></th>
+            <td role="cell">Native PostgreSQL driver with <code>pgxpool</code>, explicit transaction control, and direct access to <code>pgconn.PgError</code> SQLSTATE codes (<code>23P01</code>, <code>23505</code>, <code>40P01</code>) without ORM abstraction.</td>
+          </tr>
+          <tr role="row">
+            <th scope="row" role="rowheader">PostgreSQL 16 (<code>btree_gist</code> + <code>TSTZRANGE</code>)</th>
+            <td role="cell">Enforces non-overlapping intervals per bay, technician, and vehicle directly in the storage engine, eliminating TOCTOU races across stateless API replicas.</td>
+          </tr>
+          <tr role="row">
+            <th scope="row" role="rowheader">OpenAPI 3.0.3 &amp; Docker Compose</th>
+            <td role="cell">Language-agnostic API contract (<code>api/openapi.yaml</code>) paired with single-command reproducible builds and test runs (<code>make up</code>, <code>make test</code>).</td>
+          </tr>
+        </tbody>
+      </table>
+    </section>
+
     <section class="future-section" aria-labelledby="future-evolution">
       <h2 id="future-evolution">Production &amp; future evolution</h2>
       <table class="doc-table future-table" role="table" aria-labelledby="future-evolution">
@@ -586,6 +617,10 @@
           <tr role="row">
             <th scope="row" role="rowheader">Read scaling</th>
             <td role="cell">If high-traffic availability search is added later, route reads to PostgreSQL read replicas with a short-TTL Redis cache.</td>
+          </tr>
+          <tr role="row">
+            <th scope="row" role="rowheader">Distributed tracing &amp; alerts</th>
+            <td role="cell">Add OpenTelemetry (<code>otelhttp</code>, <code>otelpgx</code>) to export spans via OTLP with <code>trace_id</code> correlated in <code>slog</code> logs, plus Grafana SLO alerts on <code>/metrics</code>.</td>
           </tr>
         </tbody>
       </table>
