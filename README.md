@@ -114,6 +114,28 @@ make run
   - `EV_BATTERY_DIAG` (90m, `EV_CERTIFIED`, `EV`): `33333333-3333-3333-3333-333333333334`
   - `HEAVY_BRAKE_OVERHAUL` (120m, `BRAKES_SUSPENSION`, `HEAVY`): `33333333-3333-3333-3333-333333333335`
 
+### Example Requests
+
+Create an appointment (London workshop, Tesla Model 3, `EV_BATTERY_DIAG`):
+
+```bash
+curl -X POST http://localhost:8080/api/v1/appointments \
+  -H "Content-Type: application/json" \
+  -H "Idempotency-Key: booking-demo-001" \
+  -d '{
+    "workshop_id": "11111111-1111-1111-1111-111111111111",
+    "vehicle_id": "22222222-2222-2222-2222-222222222223",
+    "service_type_id": "33333333-3333-3333-3333-333333333334",
+    "start_time": "2027-06-15T10:00:00Z"
+  }'
+```
+
+List appointments by workshop and local date:
+
+```bash
+curl "http://localhost:8080/api/v1/appointments?workshop_id=11111111-1111-1111-1111-111111111111&date=2027-06-15&limit=20&offset=0"
+```
+
 ---
 
 ## AI Collaboration Narrative
@@ -139,3 +161,4 @@ Every slice underwent `go vet`, `go test -race`, line-by-line `git diff` review,
   - Added explicit `pgxpool` connection bounds, startup database `Ping`, `run()` cleanup handling, per-request `context.WithTimeout` deadlines on all appointment handlers, `X-Request-ID` control-character sanitization, and TCP-checked `pg_isready` in Docker health checks.
   - Serialized concurrent same-key booking transactions with `pg_advisory_xact_lock` and pre-allocation key checks, isolated integration tests onto `car_service_scheduler_test` with a `_test` safety guard, and added direct database-level tests covering all three `btree_gist` exclusion constraints.
   - Replaced `r.URL.Query()` with strict `url.ParseQuery` and duplicate-parameter rejection, normalized non-standard HTTP methods to `method="OTHER"` in metrics, and added `X-Content-Type-Options: nosniff` / `Cache-Control: no-store` response headers.
+  - Upgraded `domain.NewID()` from random UUIDv4 (`uuid.New()`) to time-ordered UUIDv7 (`uuid.NewV7()`) to improve PostgreSQL B-tree primary-key index locality and reduce page fragmentation.

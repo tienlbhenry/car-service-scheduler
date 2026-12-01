@@ -170,6 +170,7 @@ erDiagram
 ```
 
 ### Key Schema Highlights
+- `Primary Key IDs (UUIDv7)`: Application-generated primary keys use time-ordered UUIDv7 (`domain.NewID()`) for PostgreSQL B-tree index locality and reduced page splits compared to random UUIDv4.
 - `service_bays`: `UNIQUE (workshop_id, code)` prevents duplicate bay codes inside a workshop.
 - `technicians`: GIN index on `skills` (`TEXT[]`) accelerates qualification filtering (`skills @> ARRAY[$required_skill]`).
 - `appointments`:
