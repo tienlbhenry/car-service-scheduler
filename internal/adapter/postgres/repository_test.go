@@ -388,7 +388,7 @@ func TestRepository_ConcurrentSingleBayContention(t *testing.T) {
 		vehicleIDs[i] = vID
 		if _, err := pool.Exec(context.Background(),
 			`INSERT INTO vehicles (id, customer_id, vin, make, model, year) VALUES ($1, $2, $3, 'Test', 'EV', 2026)`,
-			vID, mustID(t, aliceCustomerID), "TESTVIN-"+vID.String()[:12],
+			vID, mustID(t, aliceCustomerID), "TESTVIN-"+vID.String(),
 		); err != nil {
 			t.Fatalf("insert test vehicle: %v", err)
 		}

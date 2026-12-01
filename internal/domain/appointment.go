@@ -10,9 +10,13 @@ import (
 // ID is the canonical identifier type across domain entities.
 type ID = uuid.UUID
 
-// NewID generates a new random UUID.
+// NewID generates a time-ordered UUIDv7 (falling back to UUIDv4 if entropy fails).
 func NewID() ID {
-	return uuid.New()
+	id, err := uuid.NewV7()
+	if err != nil {
+		return uuid.New()
+	}
+	return id
 }
 
 // ParseID parses a string representation of a UUID.
